@@ -33,7 +33,8 @@ UPGRADES = {
     },
     "loans": {"status": "VARCHAR(16) DEFAULT 'approved'", "decided_by": "VARCHAR(32)", "cooling_until": "DATETIME",
               "reasons": "JSON DEFAULT '[]'"},
-    "clients": {"deposit": "FLOAT DEFAULT 0", "telecom_alert_until": "DATETIME", "remote_app": "VARCHAR(24)"},
+    "clients": {"deposit": "FLOAT DEFAULT 0", "telecom_alert_until": "DATETIME", "remote_app": "VARCHAR(24)",
+                "device_id": "VARCHAR(64)", "session_hour": "INTEGER"},
     "call_sessions": {"source": "VARCHAR(12) DEFAULT 'speaker'", "caller": "VARCHAR(40) DEFAULT ''",
                       "caller_kind": "VARCHAR(12) DEFAULT ''", "incoming": "BOOLEAN DEFAULT 1",
                       "context_risk": "FLOAT DEFAULT 0", "speech_risk": "FLOAT DEFAULT 0"},
@@ -44,6 +45,9 @@ UPGRADES = {
 def upgrade_schema() -> list[str]:
     from sqlalchemy import inspect, text
 
+    from app import models  # noqa: F401  (register tables)
+
+    Base.metadata.create_all(engine)  # create tables added after the first release (e.g. behavior_profiles)
     added = []
     insp = inspect(engine)
     with engine.begin() as conn:

@@ -25,6 +25,11 @@ class Client(Base):
     telecom_alert_until: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     # a remote-access app (AnyDesk, RustDesk…) is running on the phone: the bank app sees it, no audio involved
     remote_app: Mapped[str | None] = mapped_column(String(24), nullable=True)
+    # BCC Fraud DNA: the device the client is operating from right now and, for the demo, a forced session hour.
+    # In production these come from the bank app (device fingerprint) and the real clock; here the presenter can
+    # simulate a login from a new device at an unusual hour (see POST /api/clients/{id}/session).
+    device_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    session_hour: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
 class TrustedContact(Base):
@@ -117,6 +122,24 @@ class CallSession(Base):
     incoming: Mapped[bool] = mapped_column(Boolean, default=True)
     context_risk: Mapped[float] = mapped_column(Float, default=0)       # from the call's context
     speech_risk: Mapped[float] = mapped_column(Float, default=0)        # from the speakerphone check, if any
+
+
+class BehaviorProfile(Base):
+    """BCC Fraud DNA: one row per client — the normal "financial handwriting" learnt from their own history.
+
+    Every completed, non-rejected, non-decoy operation updates it (app/dna/profile.py). Rejected-by-family,
+    decoy and fraud operations never enter the profile, so the scammer cannot teach the bank his own pattern.
+    """
+    __tablename__ = "behavior_profiles"
+    client_id: Mapped[int] = mapped_column(ForeignKey("clients.id"), primary_key=True)
+    amount: Mapped[dict] = mapped_column(JSON, default=dict)        # {median, p95, min, max, mean}
+    hours: Mapped[list] = mapped_column(JSON, default=list)         # 24 counts: how often the client acts each hour
+    devices: Mapped[list] = mapped_column(JSON, default=list)       # [{device_id, name, first_seen}]
+    recipients: Mapped[list] = mapped_column(JSON, default=list)    # [{account_id, count}] — frequent recipients
+    fill: Mapped[dict] = mapped_column(JSON, default=dict)          # {median, samples} — form fill time, seconds
+    paths: Mapped[list] = mapped_column(JSON, default=list)         # [{path, count}] — frequent screen sequences
+    ops_count: Mapped[int] = mapped_column(Integer, default=0)      # operations the profile was built from
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=now)
 
 
 class AntifraudSignal(Base):
