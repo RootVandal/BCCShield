@@ -119,7 +119,11 @@ const S = {
   pending: null,           // transfer currently shown in paused overlay
   form: { mode: "card", bank: "Kaspi", card: "", phone: "", amount: "", pasted: false, openedAt: Date.now() },
   mic: { on: false, rec: null, stream: null },
+  navTrail: ["home"],          // BCC Fraud DNA: the screens visited before the operation
 };
+// The device the app runs on (iOS/Android fingerprint in production). In this demo it is the client's known
+// phone; the presenter can stage a login from another device with POST /api/clients/{id}/session.
+const deviceId = () => S.client?.device_id || "iphone-saule";
 const t = (k) => T[S.lang][k] ?? T.ru[k] ?? k;
 const reasonText = (r) => (S.lang === "kk" ? r.kk : r.ru) || r.ru;
 const initials = (name) => (name || "?").split(" ").filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
@@ -507,6 +511,7 @@ function render() {
 
 function go(screen) {
   S.screen = screen;
+  if (S.navTrail[S.navTrail.length - 1] !== screen) S.navTrail = [...S.navTrail, screen].slice(-6);
   if (screen === "transfer") S.form.openedAt = Date.now();
   render();
   $("#body").scrollTop = 0;
@@ -669,6 +674,7 @@ function tpl(kind) {
   if (kind === "dtp") Object.assign(f, { mode: "card", bank: "Halyk", card: "4405 6200 9876 5521", amount: "800 000", pasted: true });
   if (kind === "son") Object.assign(f, { mode: "phone", bank: "BCC", phone: "+7 701 555 12 02", amount: "40 000", pasted: false });
   if (kind === "medium") Object.assign(f, { mode: "card", bank: "Halyk", card: "4405 6200 1111 7788", amount: "250 000", pasted: true });
+  if (kind === "takeover") Object.assign(f, { mode: "card", bank: "Kaspi", card: "5500 1234 9999 0001", amount: "850 000", pasted: true });
   f.openedAt = Date.now() - (kind === "son" ? 25000 : 3000);
   render();
 }
@@ -688,6 +694,8 @@ async function submitTransfer(prev, answered = false) {
   } else if (answered) {
     body = { ...body, answers: Object.fromEntries(Object.entries(S.answers || {}).map(([k, v]) => [k, !!v])) };
   }
+  // BCC Fraud DNA: tell the bank which device and screen path this operation came from.
+  body.behavior = { device_id: deviceId(), screens: S.navTrail.slice(-5), ...(body.behavior || {}) };
   const btn = $("#send-btn");
   if (btn) btn.disabled = true;
   try {
@@ -749,6 +757,13 @@ async function phoneCall(body) {
 async function remoteApp(app) {
   if (app) S.lastRemote = app;
   await api(`/api/clients/${CLIENT_ID}/remote-access`, { body: { app } });
+}
+
+// BCC Fraud DNA demo: stage a login from a device at a given hour (requires the presenter's admin key).
+async function newSession(device, name, hour) {
+  await api(`/api/clients/${CLIENT_ID}/session`, { body: { device, name, hour } });
+  S.client = await api(`/api/clients/${CLIENT_ID}`);
+  render();
 }
 
 async function sendPhrase(e) {

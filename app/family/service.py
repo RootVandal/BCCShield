@@ -70,6 +70,7 @@ def client_state(db: Session, client: Client) -> dict:
         "pending_loans": [serialize_loan(l) for l in pending_loans],
         "active_call_id": call.id if call else None,
         "remote_app": client.remote_app,
+        "device_id": client.device_id,
         "decoy": decoy.state(db, client),
     }
 

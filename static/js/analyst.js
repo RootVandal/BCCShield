@@ -16,7 +16,27 @@ const CONTRIB_RU = {
 const RULE_RU = { call_risk: "Звонок", recent_loan: "Кредит → перевод", risky_recipient: "Получатель в графе", new_recipient: "Новый получатель",
   unusual_amount: "Нетипичная сумма", night_time: "Ночь", elderly: "Возраст 60+", pasted: "Вставка из буфера", rushed: "Спешка",
   protection_mode: "Режим защиты", telecom_signal: "Сигнал оператора", remote_app: "Удалённый доступ", cash_out: "Снятие наличных", deposit_early: "Закрытие депозита",
-  family_amount: "Правило семьи: сумма", family_new: "Правило семьи: новый получатель", answer_on_call: "Ответ: идёт звонок", answer_safe_account: "Ответ: «безопасный счёт»", answer_impersonation: "Ответ: «банк/полиция»", shield_off: "Щит выключен" };
+  family_amount: "Правило семьи: сумма", family_new: "Правило семьи: новый получатель", answer_on_call: "Ответ: идёт звонок", answer_safe_account: "Ответ: «безопасный счёт»", answer_impersonation: "Ответ: «банк/полиция»", shield_off: "Щит выключен", dna: "Цифровой почерк" };
+
+// ---------- BCC Fraud DNA ------------------------------------------------------------------------------
+// Table: parameter / usual / now / anomaly. Used both in the transfer report and the "Цифровой почерк" tab.
+function dnaTable(dna) {
+  if (!dna || !dna.rows?.length) return "";
+  const idx = dna.index;
+  const head = dna.enough_history
+    ? `<div class="flex items-center justify-between"><span class="label">Цифровой почерк</span>
+        <span class="num text-[15px] font-semibold" style="color:${riskColor((idx || 0) / 100)}">${idx}/100</span></div>`
+    : `<div class="label">Цифровой почерк</div><div class="text-[12px] faint mt-1">${esc(dna.note?.ru || "мало истории")}</div>`;
+  const rows = dna.rows.map((r) => `<tr class="${r.anomaly ? "" : ""}">
+    <td class="py-1 pr-2 text-[color:var(--muted)]">${esc(r.param_ru)}</td>
+    <td class="py-1 pr-2">${esc(r.normal_ru)}</td>
+    <td class="py-1 pr-2 ${r.anomaly ? "" : "muted"}" ${r.anomaly ? 'style="color:#ffb1a8"' : ""}>${esc(r.now_ru)}</td>
+    <td class="py-1 text-right">${r.anomaly ? '<span class="pill high">да</span>' : '<span class="pill low">нет</span>'}</td></tr>`).join("");
+  return `<div class="card-2 p-3 mt-4">${head}
+    <table class="w-full text-[12px] mt-2" style="border-collapse:collapse">
+      <thead><tr class="faint text-left"><th class="font-normal pb-1">Параметр</th><th class="font-normal pb-1">Обычно</th><th class="font-normal pb-1">Сейчас</th><th class="font-normal pb-1 text-right">Аномалия</th></tr></thead>
+      <tbody>${rows}</tbody></table></div>`;
+}
 
 // ---------- metrics -----------------------------------------------------------------------------------
 function renderMetrics(flash) {
@@ -98,6 +118,7 @@ function renderTransfer(t) {
     <div class="label mt-5 mb-2">Вклад правил</div>
     <div class="flex flex-col gap-2">${t.reasons.map((r) => `<div><div class="flex justify-between text-[12px]"><span>${esc(RULE_RU[r.code] || r.code)}</span><span class="num muted">+${r.points}</span></div>
       <div class="bar mt-1"><i style="width:${(r.points / maxPts) * 100}%;background:${r.points >= 25 ? "var(--danger)" : r.points >= 10 ? "var(--warn)" : "var(--accent)"}"></i></div></div>`).join("") || '<div class="text-[12.5px] faint">Ни одно правило не сработало</div>'}</div>
+    ${dnaTable(ctx.dna)}
     <div class="label mt-5 mb-2">Объяснение</div>
     <p class="text-[13px] leading-relaxed">${t.reasons.length ? esc(t.reasons.map((r) => r.ru).join(". ")) + "." : "Обычная операция: знакомый получатель, типичная сумма."}</p>
     <div class="grid grid-cols-2 gap-2 mt-5">
@@ -146,6 +167,37 @@ async function openAccount(id, highlight) {
       ${a.external ? `<button class="btn btn-sm" onclick="simulateSignal(this, ${id})">Входящий сигнал АФЦ</button>` : ""}</div></div>`;
   renderFeed();
   if (highlight) { highlightChain(id, a.chain); A.graph?.focus(id, { scale: 1.1, animation: { duration: 600 } }); }
+}
+
+function hoursBars(hours) {
+  const max = Math.max(1, ...hours);
+  return `<div class="flex items-end gap-[2px] h-12 mt-1">${hours.map((n, h) => `<div class="flex-1 rounded-t" title="${h}:00 — ${n}"
+    style="height:${Math.max(3, (n / max) * 100)}%;background:${n ? "var(--accent)" : "var(--surface-3)"}"></div>`).join("")}</div>
+    <div class="flex justify-between text-[9px] faint mt-0.5"><span>00</span><span>06</span><span>12</span><span>18</span><span>23</span></div>`;
+}
+
+async function openDNA(clientId) {
+  A.selected = { type: "dna", id: clientId };
+  const [clients, d] = await Promise.all([api("/api/clients"), api(`/api/clients/${clientId}/dna`)]);
+  const p = d.profile, a = p.amount || {};
+  $("#detail-h").textContent = "Цифровой почерк";
+  const options = clients.map((c) => `<option value="${c.id}" ${c.id === clientId ? "selected" : ""}>${esc(c.name)}</option>`).join("");
+  const devices = (p.devices || []).map((x) => `<li class="flex justify-between"><span>${esc(x.name)}</span><span class="faint mono text-[11px]">${esc((x.first_seen || "").slice(0, 10))}</span></li>`).join("") || '<li class="faint">—</li>';
+  const recips = (p.recipients || []).map((r) => `<li class="flex justify-between"><span class="truncate mr-2">${esc(r.name)}</span><span class="num">${r.count}×</span></li>`).join("") || '<li class="faint">—</li>';
+  const lastDna = d.last_transfer?.context?.dna;
+  $("#detail").innerHTML = `<div class="fade-in">
+    <select class="input h-9 text-[13px] mb-4" onchange="openDNA(Number(this.value))">${options}</select>
+    ${p.enough_history
+      ? `<div class="card-2 p-3"><div class="label">Обычный диапазон суммы</div>
+          <div class="text-[15px] num mt-1">${fmt(a.min || 0)} – ${fmt(a.p95 || 0)}</div>
+          <div class="text-[11.5px] faint mt-0.5">медиана ${fmt(a.median || 0)} · по ${p.ops_count} операциям</div></div>
+         <div class="label mt-4 mb-1">Часы активности</div>${hoursBars(p.hours || [])}
+         <div class="label mt-4 mb-1">Известные устройства</div><ul class="text-[12.5px] flex flex-col gap-1">${devices}</ul>
+         <div class="label mt-4 mb-1">Частые получатели</div><ul class="text-[12.5px] flex flex-col gap-1">${recips}</ul>
+         ${lastDna ? `<div class="label mt-5 mb-1">Последняя операция</div>${dnaTable(lastDna)}` : ""}`
+      : `<div class="card-2 p-4 text-[13px] muted">${esc(p.note?.ru || "Мало истории операций: цифровой почерк ещё не построен.")}<br><br>
+          <span class="faint">Профиль строится из истории клиента: диапазон сумм, часы активности, устройства и частые получатели. Нужно минимум 3 операции.</span></div>`}
+    <p class="text-[11.5px] faint mt-5 leading-relaxed">Против захвата аккаунта (вход с чужого устройства ночью) цифровой почерк срабатывает сам. При социальной инженерии клиент на своём телефоне днём — устройство и время в норме, поэтому DNA работает вместе с контекстом звонка.</p></div>`;
 }
 
 // ---------- graph -------------------------------------------------------------------------------------
@@ -287,6 +339,7 @@ function onEvent(type, d) {
   if (type === "graph_updated") { clearTimeout(graphTimer); graphTimer = setTimeout(() => loadGraph(d.focus), 250); }
   if (type === "decoy") toastA(`<b>Приманка.</b> ${esc(d.client)} «перевела» ${fmt(d.amount)} на ${esc(d.card)} под ${esc(d.app)}. Мошенник видит «успешно», деньги на месте, номер карты — в Антифрод-центре. Поймано карт: ${d.cards.length}.`);
   if (type === "relative_alert" && d.source === "phone") toastA(`📱 ${esc(d.client)}: ${esc(d.summary?.ru || "")} · риск ${pct(d.risk)}. Доверенное лицо уведомлено ещё до перевода.`);
+  else if (type === "relative_alert" && d.source === "session") toastA(`🧬 ${esc(d.client)}: ${esc(d.summary?.ru || "вход с нового устройства")}. Цифровой почерк не совпал — доверенное лицо уведомлено.`);
   else if (type === "relative_alert" && d.source !== "telecom" && d.source !== "decoy") toastA(`⚠️ Звонок с риском ${pct(d.risk)}: ${esc(d.client)} · схема ${esc(d.scheme.ru)}. Доверенное лицо уведомлено.`);
 }
 
