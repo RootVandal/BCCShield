@@ -29,12 +29,19 @@ def build_ctx(db: Session, client: Client, from_acc: Account, to_acc: Account, a
     has_signal = kind == "transfer" and db.query(AntifraudSignal).filter_by(account_id=to_acc.id,
                                                                              direction="in").first() is not None
     dna = assess_dna(db, client, to_acc, amount, behavior, known, kind, now)
+    recipient_trail = None
+    if kind == "transfer" and to_acc.client_id and to_acc.client_id != client.id:
+        rc = db.get(Client, to_acc.client_id)
+        if rc:
+            from app.dna import money_trail
+            recipient_trail = money_trail.assess(db, rc)["index"]
     return Ctx(client=client, amount=amount, recipient=to_acc, now=now, call=call, loan=loan,
                history=[t.amount for t in hist], known_recipient=known, has_signal=has_signal,
                pasted=bool(behavior.get("pasted")), fill_seconds=behavior.get("fill_seconds"), kind=kind,
                telecom=telecom_active(client, now), call_scheme=call_scheme(call),
                dna=dna, has_profile=dna["enough_history"],
-               device_id=behavior.get("device_id") or client.device_id, screens=behavior.get("screens") or [])
+               device_id=behavior.get("device_id") or client.device_id, screens=behavior.get("screens") or [],
+               recipient_trail=recipient_trail)
 
 
 def assess_dna(db: Session, client: Client, to_acc: Account, amount: float, behavior: dict,

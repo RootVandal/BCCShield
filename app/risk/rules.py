@@ -26,6 +26,7 @@ class Ctx:
     has_profile: bool = False         # the client has a usable behaviour profile (personal time replaces night_time)
     device_id: str | None = None      # device the operation came from (for learning the profile after completion)
     screens: list[str] = field(default_factory=list)
+    recipient_trail: int | None = None  # recipient's BCC Fraud DNA money-trail index, if the recipient is a BCC client
 
 
 # what the operation is called in reasons: (ru, kk)
@@ -139,6 +140,14 @@ def risky_recipient(c: Ctx):
     return None
 
 
+def recipient_trail(c: Ctx):
+    """BCC Fraud DNA «Денежный след» of the recipient: a BCC client whose account behaves like a drop/transit."""
+    if c.kind != "transfer" or not c.recipient_trail or c.recipient_trail < 55:
+        return None
+    return (20, f"Получатель — клиент БЦК с высоким «денежным следом» ({c.recipient_trail}/100): счёт используется как транзитный/дроп",
+            f"Алушы — «ақша ізі» жоғары БЦК клиенті ({c.recipient_trail}/100): шот транзит/дроп ретінде қолданылады")
+
+
 def cash_out(c: Ctx):
     """Scammers moved to cash: «снимите и передайте курьеру на хранение», «купите доллары»."""
     if c.kind != "cash":
@@ -199,6 +208,7 @@ RULES = {
     "deposit_early": deposit_early,
     "recent_loan": recent_loan,
     "risky_recipient": risky_recipient,
+    "recipient_trail": recipient_trail,
     "new_recipient": new_recipient,
     "unusual_amount": unusual_amount,
     "night_time": night_time,
