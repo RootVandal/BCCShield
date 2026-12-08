@@ -22,6 +22,10 @@ class Ctx:
     kind: str = "transfer"            # transfer / cash / deposit
     telecom: bool = False             # the mobile operator reported a suspicious call right now
     call_scheme: str | None = None    # scheme recognised in the current call (context for the relative)
+    dna: dict | None = None           # BCC Fraud DNA assessment of this operation (app/dna/scoring.py)
+    has_profile: bool = False         # the client has a usable behaviour profile (personal time replaces night_time)
+    device_id: str | None = None      # device the operation came from (for learning the profile after completion)
+    screens: list[str] = field(default_factory=list)
 
 
 # what the operation is called in reasons: (ru, kk)
@@ -85,6 +89,11 @@ def unusual_amount(c: Ctx):
 
 
 def night_time(c: Ctx):
+    # Personalised by BCC Fraud DNA: when the client has a behaviour profile, the unusual-hour signal comes from
+    # their own daily rhythm (dna, the "time" dimension), not a fixed 00:00–06:00 window. The global rule stays
+    # only as a fallback for clients without enough history.
+    if c.has_profile:
+        return None
     if 0 <= c.now.hour < 6:
         return 10, "Ночное время (00:00–06:00)", "Түнгі уақыт (00:00–06:00)"
     return None

@@ -149,19 +149,21 @@ def generate(db: Session, seed: int = 42, now: datetime | None = None) -> dict:
             g.t(f, org, rng.uniform(5_000, 20_000), last, kind="p2p")
         g.t(org, rng.choice(merchants), 70_000, last + timedelta(minutes=rng.uniform(15, 60)), kind="payment")
 
-    # Saule & Aidar: a calm, repetitive history (so "transfer to son" stays low risk)
+    # Saule & Aidar: a calm, repetitive history (so "transfer to son" stays low risk). Anchored to midnight so the
+    # hour-of-day is a stable daily rhythm (BCC Fraud DNA learns it); the rest of the bank keeps wall-clock times.
+    day0 = g.start.replace(hour=0, minute=0, second=0, microsecond=0)
     s_acc, a_acc = client_acc[0], client_acc[1]
-    g.t(pension, s_acc, 148_000, g.start + timedelta(days=5, hours=10), kind="pension")
-    g.t(pension, s_acc, 148_000, g.start + timedelta(days=28, hours=10), kind="pension")
+    g.t(pension, s_acc, 148_000, day0 + timedelta(days=5, hours=10), kind="pension")
+    g.t(pension, s_acc, 148_000, day0 + timedelta(days=28, hours=10), kind="pension")
     for d, amt in ((3, 30_000), (9, 50_000), (16, 25_000), (22, 60_000), (27, 40_000)):
-        g.t(s_acc, a_acc, amt, g.start + timedelta(days=d, hours=13), kind="p2p")
-    g.t(a_acc, s_acc, 20_000, g.start + timedelta(days=12, hours=19), kind="p2p")
+        g.t(s_acc, a_acc, amt, day0 + timedelta(days=d, hours=13), kind="p2p")
+    g.t(a_acc, s_acc, 20_000, day0 + timedelta(days=12, hours=19), kind="p2p")
     for d in (2, 6, 11, 15, 19, 24, 29):
-        g.t(s_acc, rng.choice(merchants[:5]), rng.uniform(4_000, 18_000), g.start + timedelta(days=d, hours=11),
+        g.t(s_acc, rng.choice(merchants[:5]), rng.uniform(4_000, 18_000), day0 + timedelta(days=d, hours=11),
             kind="payment")
-    g.t(rng.choice(employers), a_acc, 520_000, g.start + timedelta(days=10, hours=9), kind="salary")
+    g.t(rng.choice(employers), a_acc, 520_000, day0 + timedelta(days=10, hours=9), kind="salary")
     for d in (4, 14, 25):
-        g.t(a_acc, rng.choice(merchants), rng.uniform(5_000, 30_000), g.start + timedelta(days=d, hours=18),
+        g.t(a_acc, rng.choice(merchants), rng.uniform(5_000, 30_000), day0 + timedelta(days=d, hours=18),
             kind="payment")
 
     # --- drop networks -----------------------------------------------------------------------------

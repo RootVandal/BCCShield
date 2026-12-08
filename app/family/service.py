@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.antifraud import mock_center
 from app.config import settings
+from app.dna import profile as dna_profile
 from app.family import contacts, decoy, telegram_bot
 from app.graph import scoring
 from app.models import Account, CallSession, Client, Loan, Transfer, TrustedContact
@@ -231,6 +232,9 @@ async def create_transfer(db: Session, client: Client, to_acc: Account, amount: 
         apply_money(client, t)
     db.add(t)
     db.commit()
+    if t.status == "completed":
+        learn_profile(db, client, t)
+        db.commit()
 
     data = serialize_transfer(db, t)
     if t.status == "pending_relative":
@@ -240,6 +244,18 @@ async def create_transfer(db: Session, client: Client, to_acc: Account, amount: 
     await push_transfer(db, t)
     await push_client(db, client)
     return {"action": t.status, "assessment": a, "transfer": data}
+
+
+def learn_profile(db: Session, client: Client, t: Transfer):
+    """BCC Fraud DNA: fold a completed, genuine operation into the client's profile. Rejected, decoy and fraud
+    operations never reach here, so a scammer cannot teach the bank his own device, hour or recipient."""
+    if t.status != "completed" or t.false_positive or (t.context or {}).get("decoy"):
+        return
+    ctx = t.context or {}
+    screens = ctx.get("screens") or []
+    dna_profile.build(db, client.id, op={"device_id": ctx.get("device_id"),
+                                         "fill_seconds": ctx.get("fill_seconds"),
+                                         "path": ">".join(screens) if screens else None})
 
 
 def apply_money(client: Client, t: Transfer):
@@ -265,6 +281,8 @@ async def complete(db: Session, t: Transfer, by: str):
     else:
         apply_money(client, t)
         t.status, t.decided_by = "completed", by
+    db.commit()
+    learn_profile(db, client, t)
     db.commit()
     data = serialize_transfer(db, t)
     if t.status == "completed":

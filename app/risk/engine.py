@@ -3,6 +3,8 @@ from datetime import datetime
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
+from app.dna import profile as dna_profile
+from app.dna import scoring as dna_scoring
 from app.models import Account, AntifraudSignal, CallSession, Client, Loan, Transfer
 from app.risk.rules import RULES, Ctx
 
@@ -26,10 +28,29 @@ def build_ctx(db: Session, client: Client, from_acc: Account, to_acc: Account, a
         Transfer.from_account_id == to_acc.id, Transfer.to_account_id == from_acc.id).first() is not None
     has_signal = kind == "transfer" and db.query(AntifraudSignal).filter_by(account_id=to_acc.id,
                                                                              direction="in").first() is not None
+    dna = assess_dna(db, client, to_acc, amount, behavior, known, kind, now)
     return Ctx(client=client, amount=amount, recipient=to_acc, now=now, call=call, loan=loan,
                history=[t.amount for t in hist], known_recipient=known, has_signal=has_signal,
                pasted=bool(behavior.get("pasted")), fill_seconds=behavior.get("fill_seconds"), kind=kind,
-               telecom=telecom_active(client, now), call_scheme=call_scheme(call))
+               telecom=telecom_active(client, now), call_scheme=call_scheme(call),
+               dna=dna, has_profile=dna["enough_history"],
+               device_id=behavior.get("device_id") or client.device_id, screens=behavior.get("screens") or [])
+
+
+def assess_dna(db: Session, client: Client, to_acc: Account, amount: float, behavior: dict,
+               known_recipient: bool, kind: str, now: datetime) -> dict:
+    """BCC Fraud DNA: score this operation against the client's behaviour profile (device/time/amount/…)."""
+    prof = dna_profile.as_dict(db, dna_profile.get(db, client.id))
+    device_id = behavior.get("device_id") or client.device_id
+    hour = behavior.get("hour")
+    if hour is None:
+        hour = client.session_hour if client.session_hour is not None else now.hour
+    screens = behavior.get("screens") or []
+    return dna_scoring.assess(
+        prof, amount=amount, device_id=device_id, device_name=behavior.get("device_name"),
+        known_recipient=known_recipient, recipient_bank=to_acc.bank, recipient_external=bool(to_acc.is_external),
+        hour=int(hour), fill_seconds=behavior.get("fill_seconds"), pasted=bool(behavior.get("pasted")),
+        path=">".join(screens) if screens else None, kind=kind, first_name=(client.name or "клиента").split()[0])
 
 
 def telecom_active(client: Client, now: datetime | None = None) -> bool:
@@ -57,6 +78,15 @@ def evaluate(ctx: Ctx) -> dict:
             pts, ru, kk = res
             reasons.append({"code": code, "points": pts, "ru": ru, "kk": kk})
     score = min(100, sum(r["points"] for r in reasons))
+    # BCC Fraud DNA: an independent signal. For transfers it combines with the rule score as independent
+    # probabilities — 1 − (1 − a)(1 − b) — the same way the call's context and speech risks combine. Only the
+    # device / personal-time / navigation part feeds the score; amount and recipient are already scored by rules.
+    dna = ctx.dna or {}
+    if ctx.kind == "transfer" and dna.get("enough_history") and dna.get("engine_prob"):
+        score = min(100, round(100 * (1 - (1 - score / 100) * (1 - dna["engine_prob"]))))
+    if dna.get("enough_history") and dna.get("headline"):
+        reasons.append({"code": "dna", "points": round(100 * dna.get("engine_prob", 0)) if ctx.kind == "transfer" else 0,
+                        "ru": dna["headline"]["ru"], "kk": dna["headline"]["kk"]})
     if ctx.client.protection_mode == "on":
         reasons.insert(0, {"code": "protection_mode", "points": 0,
                            "ru": "Включён режим защиты после подозрительного звонка",
@@ -74,6 +104,9 @@ def evaluate(ctx: Ctx) -> dict:
         "kind": ctx.kind,
         "pasted": ctx.pasted,
         "fill_seconds": ctx.fill_seconds,
+        "dna": ctx.dna,
+        "device_id": ctx.device_id,
+        "screens": ctx.screens,
     }
     return {"score": score, "level": level_of(score), "reasons": reasons, "context": context}
 

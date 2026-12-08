@@ -23,8 +23,9 @@ from app.graph import service as graph_service
 from app.graph.generator import SIGNAL_CARD
 from app.models import Account, CallSession, Client, Loan, Transfer, TrustedContact
 from app.risk.engine import find_or_create_recipient
-from app.schemas import (AnswerIn, OperationIn, TelecomSignalIn, CallStartIn, CallTextIn, ClientIn, ContactIn, DecisionIn, LanguageIn, LoanIn,
+from app.schemas import (AnswerIn, OperationIn, SessionIn, TelecomSignalIn, CallStartIn, CallTextIn, ClientIn, ContactIn, DecisionIn, LanguageIn, LoanIn,
                          PhoneCallIn, RemoteAppIn, RulesIn, ScenarioIn, ShieldIn, SignalIn, SimulateSignalIn, TransferIn)
+from app.dna import profile as dna_profile
 from app.security import admin_key, admin_key_from_env, check_admin, check_init_data, is_local, relative_key
 from app.ws import hub
 
@@ -468,6 +469,53 @@ async def telecom_signal(client_id: int, body: TelecomSignalIn | None = None, db
     await hub.broadcast("relative_alert", alert)
     await hub.broadcast("metrics", service.metrics(db))
     return res
+
+
+@app.post("/api/clients/{client_id}/session", dependencies=[Depends(check_admin)])
+async def new_session(client_id: int, body: SessionIn, db: Session = Depends(get_db)):
+    """Demo stub for BCC Fraud DNA: the client's bank app reports a login from a device at a given hour. Used to
+    stage an account takeover (a new device at night) without a phone call. In production the device fingerprint
+    and the clock come from the app itself."""
+    c = get_client(db, client_id)
+    c.device_id = body.device.strip()
+    c.session_hour = body.hour
+    db.commit()
+    prof = dna_profile.as_dict(db, dna_profile.get(db, c.id))
+    new_device = not any(d["device_id"] == c.device_id for d in prof["devices"])
+    name = body.name or ("новое устройство" if new_device else c.device_id)
+    when = f"{body.hour:02d}:00" if body.hour is not None else "сейчас"
+    if new_device:
+        tc = next(iter(contacts.active_contacts(db, c.id)), None)
+        alert = {"id": len(relative_alerts) + 1, "client_id": c.id, "client": c.name, "phone": c.phone,
+                 "scheme": {"ru": "вход с нового устройства", "kk": "жаңа құрылғыдан кіру"}, "risk": 0.8,
+                 "level": "medium", "call_id": None, "at": datetime.now(), "relation": tc.relation if tc else None,
+                 "source": "session", "summary": {"ru": f"{name} · {when}", "kk": f"{name} · {when}"}}
+        relative_alerts.append(alert)
+        await hub.broadcast("relative_alert", alert)
+        await telegram_bot.notify_call_alert(db, c, f"вход в банк с нового устройства ({name}), {when}")
+    await service.push_client(db, c)
+    return {"device_id": c.device_id, "session_hour": c.session_hour, "new_device": new_device}
+
+
+@app.get("/api/clients/{client_id}/dna")
+def client_dna(client_id: int, db: Session = Depends(get_db)):
+    """BCC Fraud DNA profile of the client plus the DNA breakdown of their latest real operation."""
+    c = get_client(db, client_id)
+    prof = dna_profile.as_dict(db, dna_profile.get(db, c.id))
+    acc = service.account_of(db, c)
+    last = (db.query(Transfer).filter(Transfer.from_account_id == acc.id, Transfer.synthetic.is_(False))
+            .order_by(Transfer.id.desc()).first()) if acc else None
+    return {"profile": prof, "last_transfer": service.serialize_transfer(db, last) if last else None,
+            "device_id": c.device_id, "session_hour": c.session_hour}
+
+
+@app.get("/api/transfers/{transfer_id}/dna")
+def transfer_dna(transfer_id: int, db: Session = Depends(get_db)):
+    """The BCC Fraud DNA table of one operation: parameter / usual / now / anomaly."""
+    t = db.get(Transfer, transfer_id) or bad_request(ValueError("Перевод не найден"))
+    return (t.context or {}).get("dna") or {"enough_history": False, "rows": [], "index": None,
+                                            "note": {"ru": "Нет данных цифрового почерка для этой операции",
+                                                     "kk": "Бұл операция бойынша цифрлық қолтаңба дерегі жоқ"}}
 
 
 _eval_cache: dict = {}

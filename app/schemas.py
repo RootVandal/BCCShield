@@ -41,6 +41,13 @@ class TelecomSignalIn(BaseModel):
     minutes: int = Field(default=15, ge=1, le=120)
 
 
+class SessionIn(BaseModel):
+    """Demo: simulate the client logging in from a device at a given hour (BCC Fraud DNA account-takeover case)."""
+    device: str = Field(min_length=1, max_length=64)
+    name: str | None = Field(default=None, max_length=64)
+    hour: int | None = Field(default=None, ge=0, le=23)
+
+
 class DecisionIn(BaseModel):
     decision: Literal["approve", "reject"]
     by: str = "relative_web"  # ignored: who decided is taken from the credentials, never from the body
