@@ -48,6 +48,12 @@ class SessionIn(BaseModel):
     hour: int | None = Field(default=None, ge=0, le=23)
 
 
+class DnaFeedbackIn(BaseModel):
+    """Analyst feedback on a Fraud DNA assessment (does not change the model, recorded for review)."""
+    label: Literal["confirm", "false_positive", "note"] = "note"
+    note: str = Field(default="", max_length=400)
+
+
 class DecisionIn(BaseModel):
     decision: Literal["approve", "reject"]
     by: str = "relative_web"  # ignored: who decided is taken from the credentials, never from the body

@@ -23,9 +23,11 @@ from app.graph import service as graph_service
 from app.graph.generator import SIGNAL_CARD
 from app.models import Account, CallSession, Client, Loan, Transfer, TrustedContact
 from app.risk.engine import find_or_create_recipient
-from app.schemas import (AnswerIn, OperationIn, SessionIn, TelecomSignalIn, CallStartIn, CallTextIn, ClientIn, ContactIn, DecisionIn, LanguageIn, LoanIn,
+from app.schemas import (AnswerIn, DnaFeedbackIn, OperationIn, SessionIn, TelecomSignalIn, CallStartIn, CallTextIn, ClientIn, ContactIn, DecisionIn, LanguageIn, LoanIn,
                          PhoneCallIn, RemoteAppIn, RulesIn, ScenarioIn, ShieldIn, SignalIn, SimulateSignalIn, TransferIn)
 from app.dna import profile as dna_profile
+from app.dna import scoring as dna_scoring
+from app.dna import llm as dna_llm
 from app.security import admin_key, admin_key_from_env, check_admin, check_init_data, is_local, relative_key
 from app.ws import hub
 
@@ -497,16 +499,58 @@ async def new_session(client_id: int, body: SessionIn, db: Session = Depends(get
     return {"device_id": c.device_id, "session_hour": c.session_hour, "new_device": new_device}
 
 
+def _last_real_transfer(db: Session, c: Client) -> Transfer | None:
+    acc = service.account_of(db, c)
+    return ((db.query(Transfer).filter(Transfer.from_account_id == acc.id, Transfer.synthetic.is_(False))
+             .order_by(Transfer.id.desc()).first()) if acc else None)
+
+
+dna_feedback: list[dict] = []  # analyst feedback log (does not change the model)
+
+
 @app.get("/api/clients/{client_id}/dna")
 def client_dna(client_id: int, db: Session = Depends(get_db)):
-    """BCC Fraud DNA profile of the client plus the DNA breakdown of their latest real operation."""
+    """Unified BCC Fraud DNA card: both layers («Почерк» + «Денежный след»), likely role and the profile.
+    Backwards-compatible: the old fields (profile, last_transfer, device_id, session_hour) are still present."""
     c = get_client(db, client_id)
-    prof = dna_profile.as_dict(db, dna_profile.get(db, c.id))
-    acc = service.account_of(db, c)
-    last = (db.query(Transfer).filter(Transfer.from_account_id == acc.id, Transfer.synthetic.is_(False))
-            .order_by(Transfer.id.desc()).first()) if acc else None
-    return {"profile": prof, "last_transfer": service.serialize_transfer(db, last) if last else None,
+    last = _last_real_transfer(db, c)
+    card = dna_scoring.fraud_dna(db, c, last_transfer=last)
+    return {**card, "last_transfer": service.serialize_transfer(db, last) if last else None,
             "device_id": c.device_id, "session_hour": c.session_hour}
+
+
+@app.get("/api/dna/ranking")
+def dna_ranking(db: Session = Depends(get_db)):
+    """Clients ranked by Fraud DNA risk, with the likely role and both indices (analyst triage list)."""
+    rows = []
+    for c in db.query(Client).all():
+        card = dna_scoring.fraud_dna(db, c, last_transfer=_last_real_transfer(db, c))
+        rows.append({"client_id": c.id, "name": c.name, "age": c.age, "role": card["role"],
+                     "handwriting_index": card["handwriting_index"], "money_trail_index": card["money_trail_index"],
+                     "money_trail_level": card["money_trail_level"],
+                     "top_reason": (card["money_trail"]["reasons"][0]["ru"] if card["money_trail"]["reasons"] else None)})
+    rows.sort(key=lambda r: (-(r["money_trail_index"] or 0), -(r["handwriting_index"] or 0)))
+    return rows
+
+
+@app.post("/api/clients/{client_id}/dna/ai", dependencies=[Depends(check_admin)])
+async def client_dna_ai(client_id: int, db: Session = Depends(get_db)):
+    """AI opinion over the whole Fraud DNA profile. Shown as «мнение ИИ», never changes the score. Needs an
+    OpenAI key; without it the rules still stand and this returns available=false."""
+    c = get_client(db, client_id)
+    card = dna_scoring.fraud_dna(db, c, last_transfer=_last_real_transfer(db, c))
+    opinion = await dna_llm.analyze(card)
+    return {"available": opinion is not None, "opinion": opinion,
+            "note": None if opinion else "ИИ-разбор недоступен без OPENAI_API_KEY — правила работают и без него"}
+
+
+@app.post("/api/clients/{client_id}/dna/feedback", dependencies=[Depends(check_admin)])
+def client_dna_feedback(client_id: int, body: DnaFeedbackIn, db: Session = Depends(get_db)):
+    """Analyst feedback on a Fraud DNA assessment. Recorded for review; it does not auto-change the score."""
+    c = get_client(db, client_id)
+    entry = {"client_id": c.id, "label": body.label, "note": body.note, "at": datetime.now()}
+    dna_feedback.append(entry)
+    return {"recorded": True, "count": sum(1 for f in dna_feedback if f["client_id"] == c.id)}
 
 
 @app.get("/api/transfers/{transfer_id}/dna")
