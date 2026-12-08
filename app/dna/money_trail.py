@@ -100,7 +100,9 @@ FLOW_RU = {"cash_out": "Наличные", "purchases": "Покупки", "other
 def classic_drop(c: MTCtx):
     strangers = [t for t in c.inc if (c.acc.id, t.from_account_id) not in c.pairs]
     transit = c.feats.get("transit_ratio", 0) or 0
-    if c.distinct_senders >= 4 and len(strangers) >= 4 and transit >= 0.5:
+    avg = (sum(t.amount for t in strangers) / len(strangers)) if strangers else 0
+    # drops receive substantial victim sums, not a fundraiser's 10k gifts
+    if c.distinct_senders >= 4 and len(strangers) >= 4 and transit >= 0.5 and avg >= 80_000:
         return (34, f"Классический дроп: {len({t.from_account_id for t in strangers})} незнакомых отправителей, деньги быстро уходят дальше (транзит {round(transit*100)}%)",
                 f"Классикалық дроп: {len({t.from_account_id for t in strangers})} бейтаныс жіберуші, ақша тез әрі қарай кетеді", c.ids(strangers))
     return None
@@ -178,24 +180,27 @@ def loan_then_forward(c: MTCtx):
 
 
 def dormant_awakened(c: MTCtx):
+    # the account is genuinely old AND was used before, went quiet, then burst into activity in the last days
     age = c.feats.get("account_age_days", 0) or 0
     recent = [t for t in (c.inc + c.out) if (c.now - t.created_at).days <= 3]
     older = [t for t in (c.inc + c.out) if (c.now - t.created_at).days > 10]
-    if age >= 365 and len(recent) >= 4 and not older:
-        return (16, f"«Спящий» счёт (открыт {age // 365}+ лет) резко ожил за последние дни",
-                f"«Ұйықтап жатқан» шот ({age // 365}+ жыл) соңғы күндері кенет жанданды", c.ids(recent))
+    quiet = not any(10 >= (c.now - t.created_at).days > 3 for t in (c.inc + c.out))
+    if age >= 365 and len(recent) >= 4 and quiet and len(older) <= 2:
+        return (16, f"«Спящий» счёт (открыт больше {age // 365} лет назад) резко ожил за последние дни",
+                f"«Ұйықтап жатқан» шот ({age // 365} жылдан астам бұрын ашылған) соңғы күндері кенет жанданды", c.ids(recent))
     return None
 
 
 def circular(c: MTCtx):
+    # a true back-and-forth: the client both received from and sent to the same counterpart, in a risky community
     comm = c.feats.get("community")
-    if comm is None:
-        return None
-    sender_comm = sum(1 for t in c.inc if (c.senders.get(t.from_account_id) and (c.senders[t.from_account_id].features or {}).get("community") == comm))
-    recip_comm = sum(1 for t in c.out if (c.recipients.get(t.to_account_id) and (c.recipients[t.to_account_id].features or {}).get("community") == comm))
-    if sender_comm >= 2 and recip_comm >= 2:
-        return (18, "Круговые переводы внутри одной группы счетов (сообщество графа)",
-                "Бір шоттар тобындағы айналма аударымдар (граф қауымдастығы)", None)
+    back = [aid for aid in {t.from_account_id for t in c.inc} if aid in {t.to_account_id for t in c.out}]
+    risky_back = [aid for aid in back if c.senders.get(aid) and (c.senders[aid].features or {}).get("community") == comm
+                  and c.senders[aid].risk_score >= 40]
+    if len(risky_back) >= 2:
+        refs = [t.id for t in c.out if t.to_account_id in risky_back][:6]
+        return (18, f"Круговые переводы внутри группы: деньги ходят туда-обратно с {len(risky_back)} счетами",
+                f"Топ ішіндегі айналма аударымдар: ақша {len(risky_back)} шотпен әрі-бері жүреді", refs)
     return None
 
 

@@ -221,6 +221,177 @@ def generate(db: Session, seed: int = 42, now: datetime | None = None) -> dict:
         summary.append({"name": net["name"], "victims": len(victims), "droppers": len(l1) + len(l2) + len(outs)})
 
     db.flush()
+    mt = add_money_trail_clients(g, db, rng, persons, merchants, employers, pension, cash, client_acc)
+
     db.add_all(g.transfers)
     db.commit()
-    return {"accounts": db.query(Account).count(), "transfers": len(g.transfers), "networks": summary}
+    return {"accounts": db.query(Account).count(), "transfers": len(g.transfers), "networks": summary,
+            "money_trail_clients": mt}
+
+
+# BCC Fraud DNA — «Денежный след»: deterministic clients, one per scenario, plus legitimate controls that must stay
+# low. Names are only labels; sex / nationality / region never enter the score. The drops are flagged gt_drop so the
+# drop-graph metrics stay honest; the legitimate clients are not. Returned for the README / demo table.
+MONEY_TRAIL_DEMO: list[dict] = []
+
+
+def add_money_trail_clients(g, db, rng, persons, merchants, employers, pension, cash, client_acc) -> list[dict]:
+    from app.models import Loan
+
+    now = g.now
+    phone = [77025550000]
+    out: list[dict] = []
+
+    def mk(name, age, balance, flags=None, age_days=None):
+        phone[0] += 1
+        c = Client(name=name, age=age, phone=f"+{phone[0]}", balance=round(balance, -2), language="ru")
+        db.add(c)
+        db.flush()
+        acc = g.account(name, client_id=c.id, flags=flags or {},
+                        age_days=age_days if age_days is not None else rng.randint(600, 2500))
+        db.flush()
+        return c, acc
+
+    def stranger(age_days=None, flags=None):
+        a = g.account(g.person_name(), age_days=age_days if age_days is not None else rng.randint(300, 2500), flags=flags)
+        db.flush()
+        return a
+
+    def extcard(bank=None):  # an external card money is split onto (scored by the graph on its own merits)
+        a = g.account(g.person_name(), bank=bank or rng.choice(EXT_BANKS), external=True, age_days=rng.randint(10, 80))
+        db.flush()
+        return a
+
+    def recent(days_ago, hour=14):
+        return (now - timedelta(days=days_ago)).replace(hour=hour, minute=rng.randint(0, 59))
+
+    scam_acc = db.query(Account).filter_by(card_key=f"kaspi:{SCAM_CARD[1]}").first()
+    signal_acc = db.query(Account).filter_by(card_key=f"freedom:{SIGNAL_CARD[1]}").first()
+    GT = {"gt_drop": True}
+    # cash-out points shared by the drops: the ATM (kind cash, excluded from graph metrics) and the existing
+    # scheme cards already flagged gt_drop. Reusing them keeps the chain «Сауле → дроп → сеть» visible and avoids
+    # scattering new external nodes that would skew precision/recall.
+    cashout_targets = [a for a in (cash, scam_acc, signal_acc) if a]
+    payout = lambda: rng.choice(cashout_targets)
+
+    # 1 — classic drop: many strangers in, fast forward out (one cash-out to the main scam card ⇒ visible chain)
+    c, acc = mk("Дамир Сапаров", 24, 30_000, flags=dict(GT), age_days=14)
+    for i in range(8):
+        s = stranger(age_days=rng.randint(300, 2000))
+        amt = rng.uniform(150_000, 450_000)
+        w = recent(rng.uniform(1, 3), hour=rng.randint(9, 22))
+        g.t(s, acc, amt, w, kind="in")
+        tgt = scam_acc if (i == 0 and scam_acc) else payout()
+        g.t(acc, tgt, amt * 0.95, w + timedelta(minutes=rng.uniform(2, 20)), kind="cashout")
+    out.append({"client_id": c.id, "name": c.name, "scenario": "classic_drop", "gt_drop": True})
+
+    # 2 — smurfing: a few big inflows split into many small transfers to different cards (needs distinct cards)
+    c, acc = mk("Жанна Кыдыр", 21, 40_000, flags=dict(GT), age_days=12)
+    for _ in range(8):
+        g.t(stranger(), acc, rng.uniform(140_000, 220_000), recent(rng.uniform(2, 4)), kind="in")
+    for _ in range(8):
+        g.t(acc, extcard(), rng.uniform(60_000, 140_000), recent(rng.uniform(1, 2), hour=rng.randint(0, 23)), kind="cashout")
+    out.append({"client_id": c.id, "name": c.name, "scenario": "smurfing", "gt_drop": True})
+
+    # 3 — turnover ≫ income: a young client with no salary, large pass-through
+    c, acc = mk("Асхат Нуртаев", 19, 15_000, flags=dict(GT), age_days=10)
+    for _ in range(5):
+        amt = rng.uniform(250_000, 400_000)
+        w = recent(rng.uniform(1, 5))
+        g.t(stranger(), acc, amt, w, kind="in")
+        g.t(acc, payout(), amt * 0.94, w + timedelta(minutes=rng.uniform(5, 40)), kind="cashout")
+    out.append({"client_id": c.id, "name": c.name, "scenario": "turnover_vs_income", "gt_drop": True})
+
+    # 4 — organiser: receives from several drop accounts and a few strangers, central node, cashes out
+    org_sources = [db.query(Account).join(Client, Account.client_id == Client.id)
+                   .filter(Client.name == nm).first() for nm in ("Дамир Сапаров", "Жанна Кыдыр", "Асхат Нуртаев")]
+    c, acc = mk("Руслан Оразов", 35, 50_000, flags=dict(GT), age_days=18)
+    for s in [s for s in org_sources if s] + [stranger() for _ in range(3)]:
+        w = recent(rng.uniform(1, 2))
+        g.t(s, acc, rng.uniform(300_000, 500_000), w, kind="in")
+    for _ in range(3):
+        g.t(acc, payout(), rng.uniform(350_000, 550_000), recent(rng.uniform(0.5, 1)), kind="cashout")
+    out.append({"client_id": c.id, "name": c.name, "scenario": "organizer", "gt_drop": True})
+
+    # 5 — dormant account suddenly active (opened years ago, no activity until the last days)
+    c, acc = mk("Гульмира Серик", 57, 20_000, flags=dict(GT), age_days=1300)
+    for _ in range(5):
+        amt = rng.uniform(200_000, 400_000)
+        w = recent(rng.uniform(0.5, 2.5))
+        g.t(stranger(age_days=1300), acc, amt, w, kind="in")
+        g.t(acc, payout(), amt * 0.95, w + timedelta(minutes=rng.uniform(5, 30)), kind="cashout")
+    out.append({"client_id": c.id, "name": c.name, "scenario": "dormant_awakened", "gt_drop": True})
+
+    # 6 — rented/sold card: normal small history, then recent large pass-through from a foreign device at night
+    c, acc = mk("Ильяс Тулеу", 30, 120_000, flags=dict(GT), age_days=500)
+    for d in (26, 20, 14, 9, 4):
+        g.t(acc, rng.choice(merchants[:5]), rng.uniform(4_000, 15_000), (now - timedelta(days=d)).replace(hour=12), kind="payment")
+    for _ in range(4):
+        amt = rng.uniform(200_000, 350_000)
+        w = recent(rng.uniform(0.5, 2), hour=rng.choice([2, 3, 4]))
+        g.t(stranger(), acc, amt, w, kind="in", device_id="android-rent-55")
+        g.t(acc, payout(), amt * 0.95, w + timedelta(minutes=rng.uniform(3, 20)), kind="cashout", device_id="android-rent-55")
+    out.append({"client_id": c.id, "name": c.name, "scenario": "rented_card", "gt_drop": True})
+
+    # 7 — senders are victims: inflows from people who were "under a call", then forwarded on
+    c, acc = mk("Нуржан Болат", 42, 25_000, flags=dict(GT), age_days=16)
+    for _ in range(3):
+        v = stranger(flags={"gt_victim": True})
+        amt = rng.uniform(300_000, 600_000)
+        w = recent(rng.uniform(1, 3))
+        g.t(v, acc, amt, w, kind="victim", call_active=True)
+        g.t(acc, payout(), amt * 0.95, w + timedelta(minutes=rng.uniform(4, 25)), kind="cashout")
+    out.append({"client_id": c.id, "name": c.name, "scenario": "senders_are_victims", "gt_drop": True})
+
+    # 8 — loan then forward to third parties
+    c, acc = mk("Берик Асан", 46, 60_000, age_days=1500)
+    g.t(rng.choice(employers), acc, 480_000, now - timedelta(days=20, hours=-9), kind="salary")
+    loan_amt = 2_000_000
+    lw = recent(2, hour=15)
+    db.add(Loan(client_id=c.id, amount=loan_amt, status="approved", created_at=lw))
+    g.t(acc, extcard("Kaspi"), loan_amt * 0.95, lw + timedelta(hours=1), kind="cashout")
+    out.append({"client_id": c.id, "name": c.name, "scenario": "loan_then_forward", "gt_drop": False})
+
+    # --- legitimate controls (must stay low; never flagged gt_drop) --------------------------------
+    acq = g.account("ТОО «Kaspi Pay» (эквайринг)", kind="merchant", external=True, age_days=3000)
+    platform = g.account("Upwork Escrow Inc.", bank="Freedom", kind="merchant", external=True, age_days=2500)
+    shop = g.account("Kaspi Магазин (выплата продавцу)", kind="merchant", age_days=2500)
+    clinic = rng.choice(merchants)
+    db.flush()
+
+    # A — sole trader (ИП, coffee shop): regular acquiring income, pays suppliers, keeps money
+    c, acc = mk("Санжар Ибрай (ИП)", 36, 380_000)
+    for d in range(2, 29, 3):
+        g.t(acq, acc, rng.uniform(40_000, 120_000), (now - timedelta(days=d)).replace(hour=19), kind="acquiring")
+    for d in (7, 14, 21, 28):
+        g.t(acc, rng.choice(merchants), rng.uniform(60_000, 180_000), (now - timedelta(days=d)).replace(hour=11), kind="supplier")
+    out.append({"client_id": c.id, "name": c.name, "scenario": "legit_sole_trader", "gt_drop": False})
+
+    # B — freelancer with foreign clients: regular external platform payouts, spends on shops
+    c, acc = mk("Алия Жакуп (фриланс)", 28, 540_000)
+    for d in (25, 18, 11, 4):
+        g.t(platform, acc, rng.uniform(250_000, 420_000), (now - timedelta(days=d)).replace(hour=20), kind="payout")
+    for d in (23, 16, 9, 6, 2):
+        g.t(acc, rng.choice(merchants), rng.uniform(20_000, 90_000), (now - timedelta(days=d)).replace(hour=rng.randint(10, 21)), kind="payment")
+    out.append({"client_id": c.id, "name": c.name, "scenario": "legit_freelancer", "gt_drop": False})
+
+    # C — family medical fundraiser: many small gifts in, one payout to a clinic
+    c, acc = mk("Мадина Сайлау (сбор)", 33, 60_000, flags={"decoy": "сбор на лечение"}, age_days=200)
+    last = now - timedelta(days=3)
+    for _ in range(7):
+        last = now - timedelta(days=rng.uniform(2.5, 3.5))
+        g.t(stranger(), acc, rng.uniform(5_000, 20_000), last, kind="gift")
+    g.t(acc, clinic, 110_000, last + timedelta(hours=rng.uniform(2, 8)), kind="payment")
+    out.append({"client_id": c.id, "name": c.name, "scenario": "legit_fundraiser", "gt_drop": False})
+
+    # D — marketplace seller: payouts from the marketplace, buys stock from shops
+    c, acc = mk("Олжас Ким (маркетплейс)", 40, 300_000)
+    for d in (24, 17, 10, 3):
+        g.t(shop, acc, rng.uniform(120_000, 260_000), (now - timedelta(days=d)).replace(hour=18), kind="payout")
+    for d in (22, 15, 8, 5):
+        g.t(acc, rng.choice(merchants), rng.uniform(40_000, 120_000), (now - timedelta(days=d)).replace(hour=12), kind="supplier")
+    out.append({"client_id": c.id, "name": c.name, "scenario": "legit_marketplace", "gt_drop": False})
+
+    MONEY_TRAIL_DEMO.clear()
+    MONEY_TRAIL_DEMO.extend(out)
+    return out
