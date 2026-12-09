@@ -294,12 +294,12 @@ function renderHome() {
     ${c.telecom_alert && !hidden ? note("danger", t("telecom"), "signal", 'role="alert"') : ""}
     ${c.protection_mode === "on" && !hidden ? `<button class="note danger" onclick="go('settings')"><span class="note-ic">${ic("shield", 18)}</span><div>${t("protectionOn")}: <b>${esc(contactNames() || "—")}</b></div></button>` : ""}
     <div class="bankcard">
-      <div class="bc-top"><span>${t("balance")}</span><span class="bc-brand">BCC Shield</span></div>
+      <div class="bc-top"><span>${t("balance")}</span><span class="bc-brand mono">BCC Shield</span></div>
       <div class="bc-sum num">${fmt(shownBalance())}</div>
       ${c.frozen > 0 ? `<div class="bc-sub hold"><span class="num">${fmt(c.frozen)}</span> ${t("frozen")}</div>` : ""}
       ${c.deposit > 0 ? `<div class="bc-sub">${t("depositTitle")}: <span class="num">${fmt(c.deposit)}</span></div>` : ""}
-      <div class="bc-foot"><span>${t("cardBcc")} <span class="mono">${esc(c.card)}</span></span>
-        <span class="bc-state">${ic(c.shield_enabled ? "shieldCheck" : "shield", 14)}${c.shield_enabled ? "Shield" : "Shield off"}</span></div>
+      <div class="bc-foot"><span class="mono">${esc(c.card)}</span>
+        <span class="bc-state ${c.shield_enabled ? "" : "off"}"><i class="bc-dot">${ic(c.shield_enabled ? "check" : "cross", 11)}</i>${c.shield_enabled ? "Shield" : "Shield off"}</span></div>
     </div>
     <button class="shield-banner ${c.shield_enabled ? "" : "off"}" onclick="go('settings')">
       <span class="sb-ic">${ic(c.shield_enabled ? "shieldCheck" : "shield", 22)}</span>
@@ -335,8 +335,8 @@ function renderTransfer() {
     <div class="field"><span class="label">${t("bank")}</span>
       <div class="chips">${banks.map((b) => `<button class="chip ${f.bank === b ? "on" : ""}" onclick="setBank('${b}')">${b}</button>`).join("")}</div></div>
     <div class="field">${f.mode === "card"
-      ? `<label class="label" for="f-card">${t("card")}</label><input id="f-card" class="input mono" inputmode="numeric" autocomplete="off" placeholder="•••• •••• •••• 0000" value="${esc(f.card)}">`
-      : `<label class="label" for="f-phone">${t("phone")}</label><input id="f-phone" class="input mono" inputmode="tel" autocomplete="off" placeholder="+7 7__ ___ __ __" value="${esc(f.phone)}">`}
+      ? `<label class="label" for="f-card">${t("card")}</label><input id="f-card" class="input mono" inputmode="numeric" autocomplete="off" placeholder="0000 0000 0000 0000" maxlength="19" value="${esc(f.card)}">`
+      : `<label class="label" for="f-phone">${t("phone")}</label><input id="f-phone" class="input mono" inputmode="tel" autocomplete="off" placeholder="+7 700 000 00 00" maxlength="16" value="${esc(f.phone)}">`}
       <div id="recip-check">${recipBadge()}</div></div>
     <div class="field"><label class="label" for="f-amount">${t("amount")}</label>
       <div class="amount"><input id="f-amount" class="input num" inputmode="numeric" autocomplete="off" placeholder="0" value="${esc(f.amount)}"><span>₸</span></div>
@@ -360,7 +360,7 @@ function confirmTransfer() {
     <div class="grabber"></div><h3 class="sheet-title">${t("confirmTitle")}</h3>
     <div class="kv" style="margin-top:8px"><div><span>${t("recipient")}</span><b>${esc(f.bank)} ${esc(dest)}</b></div>
       <div><span>${t("amount")}</span><b class="num">${fmt(amount)}</b></div></div>
-    ${recipBadge()}
+    ${recipBadge(true)}
     <div class="grid2" style="margin-top:14px"><button class="btn" onclick="closeOverlay()">${t("cancel")}</button>
       <button class="btn btn-accent" id="send-btn" onclick="closeOverlay();submitTransfer()">${t("send")}</button></div></div>`);
 }
@@ -523,7 +523,11 @@ function renderProfile() {
   const d = S.dna, pr = d?.profile;
   if (!d) return `${header(t("myProfile"), "settings")}<div class="page fade-in"><p class="empty">…</p></div>`;
   const rating = Math.max(0, 100 - (d.money_trail_index || 0));
-  const level = d.money_trail_level === "high" ? "danger" : d.money_trail_level === "medium" ? "warn" : "ok";
+  const n = ratingLevel(rating, d.money_trail_level === "high" ? "danger" : d.money_trail_level === "medium" ? "caution" : "safe");
+  const level = lvlKind(n), mt = d.money_trail || {}, tx = (x) => esc((S.lang === "kk" ? x.kk : x.ru) || x.ru);
+  // what moved this client's own rating: mitigating rules raise it, scenario rules lower it
+  const factors = [...(mt.reasons || []).slice(0, 2).map((x) => factorRow("alert", "", "minus", tx(x))),
+    ...(mt.mitigations || []).slice(0, 3).map((x) => factorRow("check", "", "plus", tx(x)))].join("");
   const known = (pr?.devices || []).some((x) => x.device_id === S.client.device_id);
   const rows = pr?.enough_history ? `<div class="kv">
       <div><span>${t("pAmount")}</span><b class="num">${fmt(pr.amount.median || 0)}<span style="color:var(--muted);font-weight:400"> · ${t("pUpTo")} ${fmt(pr.amount.p95 || 0)}</span></b></div>
@@ -532,13 +536,14 @@ function renderProfile() {
       <div><span>${t("pRecipients")}</span><b>${(pr.recipients || []).slice(0, 2).map((r) => `${esc(r.name.split(" ")[0])} · ${r.count} ${S.lang === "ru" && r.count % 10 >= 2 && r.count % 10 <= 4 && (r.count % 100 < 12 || r.count % 100 > 14) ? "раза" : t("pTimes")}`).join("<br>") || "—"}</b></div>
       <div><span>${t("pOps")}</span><b class="num">${pr.ops_count}</b></div></div>` : `<p class="h-text" style="margin:6px 0 10px">${t("pFew")}</p>`;
   return `${header(t("myProfile"), "settings")}<div class="page fade-in stack">
-    <p class="h-text" style="margin:0 2px">${t("profileIntro")}</p>
-    <div class="rprofile ${level}" style="margin:0">
-      <div class="rp-head"><span class="rp-ic">${ic(level === "ok" ? "shieldCheck" : "alert", 22)}</span><div><div class="rp-title">${t("profileRating")}</div>
-        <div class="rp-sub">${level === "ok" ? L("Всё в порядке", "Бәрі дұрыс") : level === "warn" ? L("Есть вопросы к операциям", "Операцияларға сұрақтар бар") : L("Счёт под наблюдением", "Шот бақылауда")}</div></div></div>
-      <div class="rp-meter"><div class="rp-bar"><i style="width:${Math.max(5, rating)}%"></i></div><b class="num">${rating}/100</b></div>
-      <div class="rp-cap">${t("profileRatingNote")}</div></div>
+    <div class="rprofile hero ${level}" style="margin:0">
+      ${ratingMeter(rating, n)}
+      <div class="rs-title" style="margin-top:14px">${t("profileRating")}</div>
+      <p class="rs-text">${t("profileRatingNote")}</p>
+      ${factors ? `<div class="rp-factors">${factors}</div>` : ""}
+      <button type="button" class="rp-how" onclick="showRatingInfo('me')">${L("Как считается рейтинг", "Рейтинг қалай есептеледі")} ${ic("chevron", 16)}</button></div>
     <div class="sect" style="margin:8px 2px 0"><h3>${t("pUsual")}</h3></div>
+    <p class="h-text" style="margin:-4px 2px 0">${t("profileIntro")}</p>
     <div class="card" style="padding:4px 16px">${rows}</div>
     <div class="list"><div class="row" style="justify-content:space-between"><span style="font-size:14.5px">${t("pNow")}</span>
       <span class="pill ${known ? "low" : "high"}">${known ? t("pDeviceKnown") : t("pDeviceNew")}</span></div></div>
@@ -824,8 +829,35 @@ function readForm() {
   if ($("#f-phone")) f.phone = $("#f-phone").value;
   if ($("#f-amount")) f.amount = $("#f-amount").value;
 }
+// Card number as people read it off a card: digits only, 16 at most, in groups of four.
+function fmtCard(v) { return v.replace(/\D/g, "").slice(0, 16).replace(/(\d{4})(?=\d)/g, "$1 "); }
+// Phone: digits only, always shown as +7 700 000 00 00 (a leading 8 or +7 is the country code, not part of the number).
+function fmtPhone(v, deleting = false) {
+  const raw = v.trim(); let d = raw.replace(/\D/g, "");
+  if (raw.startsWith("+7") || raw.startsWith("8") || (d.length === 11 && d[0] === "7")) d = d.slice(1);
+  d = d.slice(0, 10);
+  if (!d) return deleting ? "" : raw === "+" ? "+" : raw.startsWith("+7") ? "+7 " : "";
+  return "+7 " + [d.slice(0, 3), d.slice(3, 6), d.slice(6, 8), d.slice(8, 10)].filter(Boolean).join(" ");
+}
+// Re-format while typing and keep the caret after the same digit it was after.
+function maskInput(el, format, deleting = false) {
+  const atEnd = el.selectionStart >= el.value.length;
+  const before = el.value.slice(0, el.selectionStart).replace(/\D/g, "").length;
+  const next = format(el.value, deleting);
+  if (next === el.value) return;
+  const grew = next.replace(/\D/g, "").length - el.value.replace(/\D/g, "").length;   // "+7" added in front
+  el.value = next;
+  if (atEnd) return;
+  let pos = 0, seen = 0;
+  while (pos < next.length && seen < before + Math.max(0, grew)) { if (/\d/.test(next[pos])) seen++; pos++; }
+  el.setSelectionRange(pos, pos);
+}
 function bindTransferForm() {
   ["#f-card", "#f-phone"].forEach((s) => $(s)?.addEventListener("paste", () => (S.form.pasted = true)));
+  $("#f-card")?.addEventListener("input", (e) => maskInput(e.target, fmtCard));
+  // a template leaves a masked number (•••• 4417) that fills the field: select it, so typing replaces it
+  $("#f-card")?.addEventListener("focus", (e) => { if (/[•*]/.test(e.target.value)) setTimeout(() => e.target.select(), 0); });
+  $("#f-phone")?.addEventListener("input", (e) => maskInput(e.target, fmtPhone, (e.inputType || "").startsWith("delete")));
   ["#f-card", "#f-phone"].forEach((s) => $(s)?.addEventListener("input", checkRecipient));
   $("#f-amount")?.addEventListener("input", (e) => {
     const d = e.target.value.replace(/\D/g, "");
@@ -842,22 +874,78 @@ function knownFor(days) {
   return L(`известен банку ${y} ${y === 1 ? "год" : y < 5 ? "года" : "лет"}`, `банкке ${y} жыл белгілі`);
 }
 
+// ---------- reliability rating: level badge, meter with a bubble, factor rows -------------------------------
+const RATING_LEVELS = { ru: ["", "Опасный", "Высокий риск", "Под вопросом", "Надёжный", "Проверенный"],
+  kk: ["", "Қауіпті", "Жоғары қауіп", "Күмәнді", "Сенімді", "Тексерілген"] };
+// The level follows the bank's verdict (safe / caution / danger); the number 1–5 only makes it easy to read.
+function ratingLevel(rating, level) {
+  if (level === "danger") return rating < 15 ? 1 : 2;
+  if (level === "caution") return 3;
+  return rating >= 90 ? 5 : 4;
+}
+const lvlKind = (n) => (n <= 2 ? "danger" : n === 3 ? "warn" : "ok");
+function lvlBadge(n, size = 22) {
+  return `<svg class="lvl-badge" width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.8 3.8 4.7v6.6c0 5.2 3.4 9 8.2 10.9 4.8-1.9 8.2-5.7 8.2-10.9V4.7L12 1.8z" fill="currentColor"/><text x="12" y="15.8" text-anchor="middle" font-size="11" font-weight="700" style="fill:var(--lvl-ink,#fff)">${n}</text></svg>`;
+}
+function ratingMeter(rating, n) {
+  const names = RATING_LEVELS[S.lang] || RATING_LEVELS.ru;
+  return `<div class="rmeter ${lvlKind(n)} ${rating > 80 ? "full" : ""}" role="img" aria-label="${t("ratingFull")}: ${rating}/100, ${names[n]}">
+    <div class="rm-bubble" style="left:min(calc(100% - 54px), max(96px, ${rating}%))">${lvlBadge(n, 20)}<b class="num">${rating}</b><span class="num">/100</span></div>
+    <div class="rm-bar"><i style="width:max(96px, ${rating}%)"></i><span class="rm-l">${L("Уровень", "Деңгей")} ${n}</span><span class="rm-r">${names[n]}</span></div></div>`;
+}
+// One factor row. tag: "plus" (raises the rating) | "minus" (lowers it) | "" (no tag).
+function factorRow(icon, title, tag, text) {
+  const chip = tag ? `<span class="rf-tag ${tag}">${tag === "plus" ? L("ДОБАВЛЯЕТ", "ҚОСАДЫ") : L("СНИЖАЕТ", "ТӨМЕНДЕТЕДІ")}</span>` : "";
+  return `<div class="rf"><span class="rf-ic">${ic(icon, 22)}</span><div class="min-w-0">${title ? `<div class="rf-t">${title}</div>` : ""}<div class="rf-d">${chip}${text}</div></div></div>`;
+}
+// What any reliability rating is built from — the same three groups for a recipient and for the client.
+function ratingBasis() {
+  return factorRow("history", L("История счёта", "Шот тарихы"), "plus", L("Давно открыт, регулярные доходы (зарплата, пенсия), обычные платежи.", "Көптен ашық, тұрақты табыс (жалақы, зейнетақы), әдеттегі төлемдер."))
+    + factorRow("user", L("Близкие люди", "Жақын адамдар"), "plus", L("Взаимные переводы с семьёй и знакомыми.", "Отбасы және таныстармен өзара аударымдар."))
+    + factorRow("alert", L("Жалобы и сигналы", "Шағымдар мен сигналдар"), "minus", L("Отказы семей других клиентов, сигналы Антифрод-центра, переводы от многих незнакомых людей и быстрый вывод денег.", "Басқа клиенттер отбасыларының бас тартуы, Антифрод-орталық сигналдары, көптеген бейтаныс адамдардан аударымдар және ақшаны жылдам шығару."));
+}
+
+// «Как считается рейтинг»: a sheet for the recipient's rating (who = "recipient") or the client's own (who = "me").
+function showRatingInfo(who = "recipient") {
+  let rating, n, about;
+  if (who === "me") {
+    const d = S.dna; if (!d) return;
+    rating = Math.max(0, 100 - (d.money_trail_index || 0));
+    n = ratingLevel(rating, d.money_trail_level === "high" ? "danger" : d.money_trail_level === "medium" ? "caution" : "safe");
+    about = L(`Этот рейтинг отражает, как используется счёт <b>${esc(S.client.name.split(" ")[0])}</b>. Его видят те, кто переводит вам деньги. Он основан на:`,
+      `Бұл рейтинг <b>${esc(S.client.name.split(" ")[0])}</b> шотының қалай қолданылатынын көрсетеді. Оны сізге ақша аударатындар көреді. Ол мыналарға негізделген:`);
+  } else {
+    const d = S.recipCheck; if (!d || !d.known) return;
+    rating = Math.max(0, 100 - (d.score || 0)); n = ratingLevel(rating, d.level);
+    about = L(`Рейтинг показывает, насколько безопасно переводить деньги на счёт <b>${esc(d.bank)} ${esc(d.card)}</b>. Он основан на:`,
+      `Рейтинг <b>${esc(d.bank)} ${esc(d.card)}</b> шотына ақша аудару қаншалықты қауіпсіз екенін көрсетеді. Ол мыналарға негізделген:`);
+  }
+  overlay(`<div class="scrim" onclick="closeOverlay()"></div><div class="sheet rating-sheet" role="dialog" aria-label="${t("ratingFull")}">
+    <div class="grabber"></div>${ratingMeter(rating, n)}
+    <h3 class="rs-title">${t("ratingFull")}</h3><p class="rs-text">${about}</p>
+    <div class="rs-list">${ratingBasis()}</div>
+    <p class="rs-note">${L("Показываются только рейтинг и признаки. Чужие операции не видит никто.", "Тек рейтинг пен белгілер көрсетіледі. Басқаның операцияларын ешкім көрмейді.")}</p>
+    <button class="btn btn-accent btn-block btn-lg" onclick="closeOverlay()">${ic("check", 18)} ${L("Понятно", "Түсінікті")}</button></div>`);
+}
+
 // Digital profile of the recipient (BCC Fraud DNA). The bank already watches the account the money is going to;
 // the sender sees its reliability rating. A good rating stays one calm green line so nobody is bothered for
 // nothing; a bad one opens the full card: rating, the signs behind it and a plain warning. Only the rating and
-// the signs are shown — never the owner's operations.
-function recipBadge() {
+// the signs are shown — never the owner's operations. `inSheet`: inside the confirmation sheet (no «how» link).
+function recipBadge(inSheet = false) {
   const d = S.recipCheck;
   if (!d || armed()) return "";   // a stranger is watching the screen: no warnings here, the family is warned
   const [kind, icon] = RECIP_KIND[d.level] || RECIP_KIND.unknown;
   const label = (RECIP_LABEL[S.lang] || RECIP_LABEL.ru)[d.level];
-  const reason = (S.lang === "kk" ? d.kk : d.ru) || d.ru;
+  const reason = ((S.lang === "kk" ? d.kk : d.ru) || d.ru || "").replace(/\s*\(\+\d+\)$/, "");   // graph reasons end with «(+40)»
   if (!d.known) return note("neutral", `<b>${esc(label)}</b><br>${esc(reason)}`, icon, 'role="status" style="margin:10px 0 0"');
-  const rating = Math.max(0, 100 - (d.score || 0));
+  const rating = Math.max(0, 100 - (d.score || 0)), n = ratingLevel(rating, d.level);
   const who = d.is_client ? L("клиент BCC", "BCC клиенті") : L("карта другого банка, данные неполные", "басқа банк картасы, дерек толық емес");
   const meta = [who, knownFor(d.known_days)].filter(Boolean).join(" · ");
   if (d.level === "safe") {
-    return note("ok", `<b>${esc(label)}</b> · ${t("rating")} ${rating}/100<br><span style="opacity:.9">${esc(reason)} · ${esc(meta)}</span>`, icon, 'role="status" style="margin:10px 0 0"');
+    const body = `<span class="rsafe-badge">${lvlBadge(n, 26)}</span><span class="flex-1 min-w-0"><b>${esc(label)}</b> · ${t("rating")} <b class="num">${rating}/100</b><br><span class="rsafe-sub">${esc(reason)} · ${esc(meta)}</span></span>`;
+    return inSheet ? `<div class="rsafe" role="status">${body}</div>`
+      : `<button type="button" class="rsafe" onclick="showRatingInfo()" aria-label="${t("ratingFull")}">${body}${ic("chevron", 18)}</button>`;
   }
   const signs = [...new Set([reason, ...(d.signs || []).map((x) => (S.lang === "kk" ? x.kk : x.ru) || x.ru)])].slice(0, 3);
   const danger = d.level === "danger";
@@ -865,10 +953,11 @@ function recipBadge() {
     <div class="rp-head"><span class="rp-ic">${ic(icon, 22)}</span><div class="min-w-0">
       <div class="rp-title">${danger ? t("recipDanger") : esc(label)}</div>
       <div class="rp-sub">${t("recipProfile")} · ${esc(d.bank)} ${esc(d.card)}</div></div></div>
-    <div class="rp-meter"><div class="rp-bar"><i style="width:${Math.max(5, rating)}%"></i></div><b class="num">${rating}/100</b></div>
-    <div class="rp-cap">${t("ratingFull")} · ${esc(meta)}</div>
-    <ul class="rp-signs">${signs.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
-    ${danger ? `<div class="rp-advice">${t("recipAdvice")}</div>` : ""}</div>`;
+    ${ratingMeter(rating, n)}
+    <div class="rp-cap">${esc(meta)}</div>
+    <div class="rp-factors">${signs.map((x) => factorRow("alert", "", "minus", esc(x))).join("")}</div>
+    ${danger ? `<div class="rp-advice">${t("recipAdvice")}</div>` : ""}
+    ${inSheet ? "" : `<button type="button" class="rp-how" onclick="showRatingInfo()">${L("Как считается рейтинг", "Рейтинг қалай есептеледі")} ${ic("chevron", 16)}</button>`}</div>`;
 }
 
 let recipTimer;
@@ -877,7 +966,9 @@ function checkRecipient() {
   recipTimer = setTimeout(async () => {
     readForm();
     const f = S.form, val = f.mode === "card" ? f.card : f.phone, digits = (val || "").replace(/\D/g, "");
-    if ((f.mode === "card" && digits.length < 4) || (f.mode === "phone" && digits.length < 10)) {
+    // a card is looked up once the whole number is in (a template arrives masked: •••• 4417)
+    const cardReady = digits.length >= 16 || (digits.length >= 4 && /[•*]/.test(val || ""));
+    if ((f.mode === "card" && !cardReady) || (f.mode === "phone" && digits.length < 10)) {
       S.recipCheck = null;
     } else {
       const q = new URLSearchParams({ bank: f.bank, [f.mode === "card" ? "card" : "phone"]: val });

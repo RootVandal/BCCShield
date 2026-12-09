@@ -11,8 +11,35 @@
   <link rel="stylesheet" href="/static/css/tailwind.css">
   <link rel="stylesheet" href="/static/css/bcc.css">
   <style>
-    /* presenter panel (left of the phone): keeps the dark stage look */
-    .side-note { width: 300px; color: var(--muted); font-size: 13px; line-height: 1.55; }
+    /* presenter panel: a drawer on the left, closed by default — the stage shows only the phone.
+       Opened with the «Сценарии» button (or the S key), remembered between reloads. */
+    .side-note { position: fixed; z-index: 30; left: 0; top: 0; bottom: 0; width: 344px; padding: 18px 20px 28px; overflow-y: auto; scrollbar-width: thin;
+      background: rgba(13, 14, 13, .94); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border-right: 1px solid var(--line-strong);
+      color: var(--muted); font-size: 13px; line-height: 1.55; transform: translateX(-102%); visibility: hidden;
+      transition: transform .3s cubic-bezier(.2, .8, .2, 1), visibility 0s .3s; }
+    body.panel-open .side-note { transform: none; visibility: visible; transition: transform .3s cubic-bezier(.2, .8, .2, 1); }
+    .phone-stage { transition: padding-left .3s cubic-bezier(.2, .8, .2, 1); }
+    @media (min-width: 1100px) { body.panel-open .phone-stage { padding-left: 344px; } }
+    .panel-handle { position: fixed; z-index: 29; left: 18px; top: 18px; display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 15px 0 12px;
+      border-radius: 99px; background: rgba(20, 22, 21, .88); border: 1px solid var(--line-strong); color: var(--text); font-size: 13px; cursor: pointer;
+      transition: border-color .15s, opacity .2s; }
+    .panel-handle:hover { border-color: var(--accent); }
+    .panel-handle kbd { font-family: "Geist Mono", monospace; font-size: 10.5px; color: var(--faint); border: 1px solid var(--line-strong); border-radius: 5px; padding: 0 5px; }
+    body.panel-open .panel-handle { opacity: 0; pointer-events: none; }
+    .side-head { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; color: var(--text); }
+    .side-close { margin-left: auto; width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; color: var(--muted); border: 1px solid var(--line-strong); cursor: pointer; }
+    .side-close:hover { color: var(--text); border-color: var(--accent); }
+    .side-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 12px; background: rgba(255, 255, 255, .05); margin-bottom: 18px; }
+    .side-tabs button { height: 32px; border-radius: 9px; font-size: 12.5px; color: var(--muted); cursor: pointer; }
+    .side-tabs button.on { background: rgba(255, 255, 255, .10); color: var(--text); }
+    .num-row { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 10px 12px; margin-bottom: 8px; border-radius: 12px;
+      border: 1px solid var(--line-strong); cursor: pointer; transition: border-color .15s, background .15s; }
+    .num-row:hover { border-color: var(--accent); background: rgba(255, 255, 255, .03); }
+    .num-row .n-main { color: var(--text); font-family: "Geist Mono", monospace; font-size: 13px; }
+    .num-row .n-sub { font-size: 11.5px; line-height: 1.35; margin-top: 2px; }
+    .num-row .n-score { margin-left: auto; flex: none; font-family: "Geist Mono", monospace; font-size: 12px; padding: 3px 8px; border-radius: 99px; }
+    .n-score.bad { color: #ff8f87; background: rgba(255, 92, 77, .14); } .n-score.mid { color: #f1c05a; background: rgba(241, 192, 90, .14); }
+    .n-score.good { color: #5fe0a6; background: rgba(95, 224, 166, .14); } .n-score.new { color: var(--muted); background: rgba(255, 255, 255, .07); }
     .side-note ol { counter-reset: s; list-style: none; padding: 0; margin: 0; }
     .side-note li { counter-increment: s; position: relative; padding-left: 30px; margin-bottom: 12px; }
     .side-note li::before { content: counter(s); position: absolute; left: 0; top: 0; width: 20px; height: 20px; border-radius: 6px;
@@ -26,13 +53,16 @@
     .side-note li.step:hover::before { border-color: var(--accent); color: var(--accent); }
     .side-note li.done::before, .side-note li.done:hover::before { content: ""; background: var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23062b15' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12.5 4.5 4.5L19 7.5'/%3E%3C/svg%3E") center / 13px no-repeat; border-color: var(--accent); }
     .disclaimer { position: fixed; left: 0; right: 0; bottom: 6px; text-align: center; font-size: 11px; color: var(--faint); z-index: 1; pointer-events: none; }
-    @media (max-width: 1100px) { .side-note { display: none; } .disclaimer { display: none; } }
+    @media (max-width: 760px) { .side-note, .panel-handle { display: none; } }
+    @media (max-width: 1100px) { .disclaimer { display: none; } }
   </style>
 </head>
 <body>
   <canvas class="sand" id="sand" aria-hidden="true" style="opacity:.7"></canvas>
   <div class="phone-stage">
-    <aside class="side-note" id="demo-panel" aria-label="Подсказка ведущему"></aside>
+    <button class="panel-handle" id="panel-handle" type="button" onclick="togglePanel(true)" aria-controls="demo-panel" aria-expanded="false">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h13"/></svg>Сценарии <kbd>S</kbd></button>
+    <aside class="side-note" id="demo-panel" aria-label="Пульт ведущего"></aside>
     <div class="phone bcc" id="phone">
       <div class="phone-notch"></div>
       <div class="phone-status"><span class="num" id="clock">9:41</span><span class="flex items-center gap-1.5 text-[12px]"><span id="ws-dot" class="inline-block w-1.5 h-1.5 rounded-full" style="background:#98a2ac"></span><span>LTE</span></span></div>

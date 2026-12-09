@@ -46,16 +46,61 @@ const DEMO = {
   ],
 };
 
+// Numbers that show the reliability rating at each level. The bank matches a card by bank + last four digits,
+// so on stage any twelve digits followed by these four give the same result. Deterministic demo data.
+DEMO.tab = localStorage.getItem("bcc.panelTab") || "steps";
+DEMO.numbers = [
+  { mode: "card", bank: "Kaspi", last4: "4417", cls: "bad", score: "11", note: "карта мошенника из сценариев 1 и 2 — «Опасно: возможно мошенничество»" },
+  { mode: "card", bank: "Freedom", last4: "5512", cls: "bad", score: "19", note: "ещё один дроп — красная карточка" },
+  { mode: "card", bank: "Kaspi", last4: "2469", cls: "mid", score: "40", note: "под вопросом — жёлтая карточка «Будьте внимательны»" },
+  { mode: "card", bank: "Forte", last4: "5686", cls: "mid", score: "40", note: "под вопросом — жёлтая карточка" },
+  { mode: "card", bank: "Halyk", last4: "7367", cls: "good", score: "100", note: "обычная карта другого банка — одна зелёная строка" },
+  { mode: "phone", bank: "BCC", phone: "+7 701 555 12 02", cls: "good", score: "100", note: "Айдар, сын — клиент BCC, зелёная строка" },
+  { mode: "card", bank: "Halyk", last4: "7788", cls: "new", score: "новый", note: "счёт банку не встречался — «Новый счёт», рейтинга нет" },
+];
+
+function fillNumber(i) {
+  const n = DEMO.numbers[i];
+  closeOverlay(); go("transfer");
+  Object.assign(S.form, { mode: n.mode, bank: n.bank, card: n.mode === "card" ? `•••• •••• •••• ${n.last4}` : "", phone: n.phone || "", amount: "", pasted: false, openedAt: Date.now() });
+  render(); checkRecipient();
+}
+
+function togglePanel(open) {
+  const on = open ?? !document.body.classList.contains("panel-open");
+  document.body.classList.toggle("panel-open", on);
+  document.getElementById("panel-handle")?.setAttribute("aria-expanded", String(on));
+  localStorage.setItem("bcc.panel", on ? "open" : "closed");
+}
+function setPanelTab(tab) { DEMO.tab = tab; localStorage.setItem("bcc.panelTab", tab); renderDemo(); }
+
 function renderDemo() {
   const el = document.getElementById("demo-panel");
   if (!el) return;
-  el.innerHTML = `
-    <div class="flex items-center gap-2 mb-5"><img src="/static/brand/logo.svg" alt="" width="26" height="26"><span class="text-[13px] text-[color:var(--text)]">BCC Shield (демо) · пульт ведущего</span></div>
-    <ol>${DEMO.steps.map((s) => s.group ? `<li class="group">${s.group}</li>`
+  const steps = `<ol>${DEMO.steps.map((s) => s.group ? `<li class="group">${s.group}</li>`
       : `<li class="step ${DEMO.done.has(s.id) ? "done" : ""}" role="button" tabindex="0" onclick="runDemo('${s.id}', this)" onkeydown="event.key==='Enter'&&runDemo('${s.id}', this)">${s.html}</li>`).join("")}</ol>
-    <p class="mt-5 text-[12px] faint">Один клик — один шаг. Шаги сценария 3 требуют ключа ведущего.</p>
-    <p class="mt-3 text-[12px]"><a class="link" href="/relative" target="_blank">Родственник</a> &nbsp; <a class="link" href="/analyst" target="_blank">Аналитик</a> &nbsp; <a class="link" href="/client?mode=phone" target="_blank">Режим телефона</a> &nbsp; <span class="link" role="button" tabindex="0" onclick="resetDemo(this)">Начать заново</span></p>`;
+    <p class="mt-5 text-[12px] faint">Один клик — один шаг. Шаги сценария 3 требуют ключа ведущего.</p>`;
+  const numbers = `<p class="mb-3">Чтобы показать, что рейтинг работает: выберите банк и введите номер карты. Банк узнаёт счёт по <b>банку и последним четырём цифрам</b>, первые двенадцать — любые. Нажатие на строку заполняет форму само.</p>
+    ${DEMO.numbers.map((n, i) => `<button type="button" class="num-row" onclick="fillNumber(${i})">
+      <span class="min-w-0"><span class="n-main block">${n.mode === "card" ? `${n.bank} · …${n.last4}` : `${n.bank} · ${n.phone}`}</span><span class="n-sub block">${n.note}</span></span>
+      <span class="n-score ${n.cls}">${n.score}</span></button>`).join("")}
+    <p class="mt-4 text-[12px] faint">Число справа — рейтинг надёжности из 100 на чистом демо. После сценариев он может измениться: карты, пойманные приманкой, падают ещё ниже. Свой рейтинг Сауле — аватар на главной.</p>`;
+  el.innerHTML = `
+    <div class="side-head"><img src="/static/brand/logo.svg" alt="" width="24" height="24"><span class="text-[13px]">BCC Shield (демо) · пульт ведущего</span>
+      <button class="side-close" type="button" onclick="togglePanel(false)" aria-label="Скрыть пульт"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <div class="side-tabs" role="tablist"><button type="button" role="tab" class="${DEMO.tab === "steps" ? "on" : ""}" onclick="setPanelTab('steps')">Сценарии</button>
+      <button type="button" role="tab" class="${DEMO.tab === "numbers" ? "on" : ""}" onclick="setPanelTab('numbers')">Номера для рейтинга</button></div>
+    ${DEMO.tab === "numbers" ? numbers : steps}
+    <p class="mt-4 text-[12px]"><a class="link" href="/relative" target="_blank">Родственник</a> &nbsp; <a class="link" href="/analyst" target="_blank">Аналитик</a> &nbsp; <a class="link" href="/client?mode=phone" target="_blank">Режим телефона</a> &nbsp; <button class="link" onclick="resetDemo()">Начать заново</button></p>`;
 }
+
+// S opens and closes the panel, Esc closes it (not while typing in a field)
+document.addEventListener("keydown", (e) => {
+  if (e.target.closest("input, textarea, select") || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.code === "KeyS") togglePanel();
+  else if (e.key === "Escape") togglePanel(false);
+});
+if (localStorage.getItem("bcc.panel") === "open") togglePanel(true);
 
 async function runDemo(id, li) {
   if (li.dataset.busy) return;
