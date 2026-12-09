@@ -1,4 +1,4 @@
-// Client mobile app (Сауле). Single-page: screens + overlays, live via WebSocket.
+// Client mobile app (Сауле), BCC-style demo. Single-page: screens + overlays, live via WebSocket.
 const T = {
   ru: {
     hello: "Здравствуйте", balance: "Баланс", frozen: "заморожено до решения", transfer: "Перевод", loan: "Кредит",
@@ -112,6 +112,22 @@ const T = {
   },
 };
 
+// ---- dictionary additions: the new screens, and words that used to be Russian-only -----------------
+Object.assign(T.ru, {
+  tabHome: "Главная", tabTransfers: "Переводы", tabShield: "Щит", demoTag: "Демо · не продукт АО «Банк ЦентрКредит»",
+  shieldActive: "Защита активна", shieldInactive: "Щит выключен", recipient: "Получатель", operation: "Операция",
+  confirmTitle: "Проверьте перевод", enterAmount: "Введите сумму", next: "Продолжить", term: "Срок", months: "мес.",
+  payment: "Платёж в месяц", incoming: "входящий", outgoing: "исходящий", feedTitle: "Лента разговора",
+  normalCall: "Обычный звонок", notLikeYou: "Операция не похожа на вас", cardBcc: "Карта BCC", mediumRisk: "средний риск",
+});
+Object.assign(T.kk, {
+  tabHome: "Басты", tabTransfers: "Аударымдар", tabShield: "Қалқан", demoTag: "Демо · «Банк ЦентрКредит» АҚ өнімі емес",
+  shieldActive: "Қорғау қосулы", shieldInactive: "Қалқан өшірулі", recipient: "Алушы", operation: "Операция",
+  confirmTitle: "Аударымды тексеріңіз", enterAmount: "Соманы енгізіңіз", next: "Жалғастыру", term: "Мерзімі", months: "ай",
+  payment: "Айлық төлем", incoming: "кіріс", outgoing: "шығыс", feedTitle: "Әңгіме таспасы",
+  normalCall: "Әдеттегі қоңырау", notLikeYou: "Операция сізге ұқсамайды", cardBcc: "BCC картасы", mediumRisk: "орташа қауіп",
+});
+
 const S = {
   client: null, cfg: {}, lang: "ru", screen: "home", transfers: [], scenarios: [],
   call: null,              // {id, risk, level, history:[], feed:[], categories:{}, scheme}
@@ -122,56 +138,84 @@ const S = {
   navTrail: ["home"],          // BCC Fraud DNA: the screens visited before the operation
   recipCheck: null,            // Fraud DNA rating of the recipient being entered
 };
+// /client?mode=phone — the app alone on a real phone: no frame, no presenter panel.
+const PHONE_MODE = new URLSearchParams(location.search).get("mode") === "phone";
+if (PHONE_MODE) document.body.classList.add("mode-phone");
+
 // Recipient safety rating shown while entering a transfer (BCC Fraud DNA «Денежный след» of the destination).
 const RECIP_LABEL = {
   ru: { safe: "Получатель проверен", caution: "Будьте внимательны", danger: "Высокий риск получателя", unknown: "Новый счёт" },
   kk: { safe: "Алушы тексерілген", caution: "Абай болыңыз", danger: "Алушының қаупі жоғары", unknown: "Жаңа шот" },
 };
-const RECIP_COLOR = { safe: ["var(--accent-dim)", "var(--accent)"], caution: ["var(--warn-dim)", "var(--warn)"],
-  danger: ["var(--danger-dim)", "#ffb1a8"], unknown: ["var(--surface-3)", "var(--muted)"] };
+const RECIP_KIND = { safe: ["ok", "shieldCheck"], caution: ["warn", "alert"], danger: ["danger", "alert"], unknown: ["neutral", "info"] };
 // The device the app runs on (iOS/Android fingerprint in production). In this demo it is the client's known
 // phone; the presenter can stage a login from another device with POST /api/clients/{id}/session.
 const deviceId = () => S.client?.device_id || "iphone-saule";
 const t = (k) => T[S.lang][k] ?? T.ru[k] ?? k;
+const L = (ru, kk) => (S.lang === "kk" ? kk : ru);
 const reasonText = (r) => (S.lang === "kk" ? r.kk : r.ru) || r.ru;
 const initials = (name) => (name || "?").split(" ").filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
 const activeContacts = () => (S.client?.contacts || []).filter((c) => c.status === "active");
-const contactNames = () => activeContacts().map((c) => `${c.name} (${c.relation})`).join(", ");
+const REL_KK = { "сын": "ұлы", "дочь": "қызы", "внук": "немересі", "внучка": "немере қызы", "брат": "бауыры", "сестра": "әпке-сіңлісі",
+  "муж": "күйеуі", "жена": "әйелі", "друг": "досы", "другое": "басқа" };
+const relLabel = (r) => L(r, REL_KK[r] || r);
+const contactNames = () => activeContacts().map((c) => `${c.name} (${relLabel(c.relation)})`).join(", ");
+const maskCard = (v) => { const d = String(v || "").replace(/\D/g, ""); return d.length >= 4 ? `•• ${d.slice(-4)}` : v; };
 
+// Own icon set (24px grid, stroke) — nothing is taken from any bank's app.
+const svg = (d, attrs = 'fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"') => `<svg viewBox="0 0 24 24" ${attrs}>${d}</svg>`;
+const SHIELD_PATH = '<path d="M12 3 5 5.7v5.7c0 4.3 2.9 8 7 9.6 4.1-1.6 7-5.3 7-9.6V5.7L12 3Z"/>';
 const ICONS = {
-  transfer: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h12l-3-3M17 17H5l3 3"/></svg>`,
-  loan: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/></svg>`,
-  call: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h3l2 5-2 1a11 11 0 0 0 6 6l1-2 5 2v3a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2Z"/></svg>`,
-  shield: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3 5 5.7v5.7c0 4.3 2.9 8 7 9.6 4.1-1.6 7-5.3 7-9.6V5.7L12 3Z"/></svg>`,
-  cash: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h16v9H4z"/><path d="M8 8V6h8v2M12 11v3M10.5 12.5h3"/></svg>`,
-  deposit: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10 12 4l9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/></svg>`,
-  back: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m15 18-6-6 6-6"/></svg>`,
-  mic: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>`,
-  play: `<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4v16l13-8z"/></svg>`,
+  home: svg('<path d="M4 11.2 12 4l8 7.2V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1v-7.8Z"/>'),
+  transfer: svg('<path d="M7 8h12l-3-3M17 16H5l3 3"/>'),
+  history: svg('<rect x="5" y="3.5" width="14" height="17" rx="2.5"/><path d="M9 8.5h6M9 12h6M9 15.5h3.5"/>'),
+  shield: svg(SHIELD_PATH),
+  shieldCheck: svg(SHIELD_PATH + '<path d="m9 12 2.1 2.1L15 10"/>'),
+  loan: svg('<rect x="3" y="6" width="18" height="12" rx="2.5"/><circle cx="12" cy="12" r="2.5"/>'),
+  call: svg('<path d="M5 4h3l2 5-2 1a11 11 0 0 0 6 6l1-2 5 2v3a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2Z"/>'),
+  cash: svg('<path d="M4 8h16v9H4z"/><path d="M8 8V6h8v2M12 11v3M10.5 12.5h3"/>'),
+  deposit: svg('<path d="M3 10 12 4l9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/>'),
+  back: svg('<path d="m15 18-6-6 6-6"/>'),
+  chevron: svg('<path d="m9 6 6 6-6 6"/>'),
+  mic: svg('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>'),
+  play: svg('<path d="M7 4v16l13-8z"/>', 'fill="currentColor"'),
+  alert: svg('<path d="M12 8.5v5M12 16.6v.4"/><path d="M10.3 3.9 2.6 17.3A2 2 0 0 0 4.3 20h15.4a2 2 0 0 0 1.7-2.7L13.7 3.9a2 2 0 0 0-3.4 0Z"/>'),
+  check: svg('<path d="m5 12.5 4.5 4.5L19 7.5"/>'),
+  cross: svg('<path d="M6 6l12 12M18 6 6 18"/>'),
+  hourglass: svg('<path d="M6 3h12M6 21h12M7 3c0 5 5 6 5 9s-5 4-5 9M17 3c0 5-5 6-5 9s5 4 5 9"/>'),
+  signal: svg('<path d="M12 21v-9"/><circle cx="12" cy="9.5" r="2"/><path d="M8 13.5a5.6 5.6 0 0 1 0-8M16 5.5a5.6 5.6 0 0 1 0 8M5 16.5a9.8 9.8 0 0 1 0-14M19 2.5a9.8 9.8 0 0 1 0 14"/>'),
+  info: svg('<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.6v.4"/>'),
+  plus: svg('<path d="M12 5v14M5 12h14"/>'),
 };
+const ic = (name, size = 20) => ICONS[name].replace("<svg", `<svg width="${size}" height="${size}"`);
 
 // ---------- rendering --------------------------------------------------------------------------------
-function header(title) {
-  return `<div class="flex items-center gap-2 px-4 pt-2 pb-3 sticky top-0 z-10 bg-[#0d0d0c]/90 backdrop-blur">
-    <button class="w-9 h-9 grid place-items-center rounded-full hover:bg-white/5" onclick="go('home')" aria-label="${t("back")}">${ICONS.back}</button>
-    <h2 class="text-[17px] font-semibold">${title}</h2></div>`;
+function header(title, back = "home") {
+  return `<div class="topbar"><button class="icon-btn" onclick="go('${back}')" aria-label="${t("back")}">${ic("back", 22)}</button><h2>${title}</h2></div>`;
 }
 
 function langToggle() {
-  return `<div class="seg" role="group" aria-label="Язык"><button class="${S.lang === "ru" ? "on" : ""}" onclick="setLang('ru')">RU</button><button class="${S.lang === "kk" ? "on" : ""}" onclick="setLang('kk')">KZ</button></div>`;
+  return `<div class="seg" role="group" aria-label="${t("language")}"><button class="${S.lang === "ru" ? "on" : ""}" onclick="setLang('ru')">RU</button><button class="${S.lang === "kk" ? "on" : ""}" onclick="setLang('kk')">KZ</button></div>`;
 }
+
+function note(kind, html, icon = "alert", attrs = "") {
+  return `<div class="note ${kind}" ${attrs}><span class="note-ic">${ic(icon, 18)}</span><div>${html}</div></div>`;
+}
+
+const STATUS_KK = { completed: "Орындалды", pending_relative: "Туысты күтуде", cooling: "Суыту", rejected: "Қабылданбады",
+  blocked: "Бұғатталды", decoy: "Жем: ақша орнында", decoy_done: "Жем: кеткен жоқ" };
+const stPill = (s) => `<span class="pill ${s}">${L(STATUS_RU[s] || s, STATUS_KK[s] || s)}</span>`;
 
 function txRow(tx) {
   const dep = tx.kind === "deposit";
   const out = !dep && (tx.direction ? tx.direction === "out" : true);
   const other = dep || out ? tx.to : tx.from;
-  const name = other.name.length > 22 ? other.name.slice(0, 21) + "…" : other.name;
   return `<div class="row">
-    <div class="avatar">${esc(other.bank === "BCC" ? name.slice(0, 1) : other.bank.slice(0, 1))}</div>
-    <div class="flex-1 min-w-0"><div class="text-[14px] truncate">${esc(name)}</div>
-      <div class="text-[12px] muted">${esc(other.bank)} ${esc(other.card)} · ${dateShort(tx.created_at)} ${timeHM(tx.created_at)}</div></div>
-    <div class="text-right"><div class="num text-[14px] ${out ? "" : "text-[color:var(--accent)]"}">${out ? "−" : "+"}${fmt(tx.amount)}</div>
-      ${tx.status !== "completed" && tx.status !== "decoy" ? statusPill(tx.status) : ""}</div></div>`;
+    <div class="avatar ${out ? "gray" : ""}">${esc(other.bank === "BCC" ? other.name.slice(0, 1) : other.bank.slice(0, 1))}</div>
+    <div class="flex-1 min-w-0"><div class="row-title">${esc(other.name)}</div>
+      <div class="row-sub">${esc(other.bank)} ${esc(other.card)} · ${dateShort(tx.created_at)} ${timeHM(tx.created_at)}</div></div>
+    <div class="text-right"><div class="row-sum num ${out ? "" : "in"}">${out ? "−" : "+"}${fmt(tx.amount)}</div>
+      ${tx.status !== "completed" && tx.status !== "decoy" ? stPill(tx.status) : ""}</div></div>`;
 }
 
 // Decoy: while a stranger watches the screen (AnyDesk), it shows what he expects — the money "gone", the loan
@@ -180,139 +224,153 @@ const armed = () => !!S.client?.decoy?.armed;  // a stranger sees the screen: it
 
 function shownBalance() {
   const c = S.client, d = c.decoy;
-  return d?.active ? c.balance - d.sent + d.loans : c.balance;
+  // never below zero: a negative balance on the screen would tell the stranger something is off
+  return d?.active ? Math.max(0, c.balance - d.sent + d.loans) : c.balance;
 }
 
 function showDecoyTruth(info) {
   vibrate([200, 100, 200]);
-  const cards = (info.cards || []).map((x) => `<li class="flex gap-2"><span style="color:var(--accent)">•</span><span><span class="text-[color:var(--text)]">${esc(x.label || x)}</span> — ${esc(x.fate || "передана в Антифрод-центр")}</span></li>`).join("");
-  overlay(`<div class="overlay px-6 pt-16 pb-8" style="background:#0d0d0c" role="alertdialog">
-    <div class="w-14 h-14 rounded-2xl grid place-items-center" style="background:var(--accent-dim);color:var(--accent)">${SHIELD_SVG.replace("<svg", '<svg width="30" height="30"')}</div>
-    <h2 class="text-[24px] leading-tight font-semibold mt-5">Это была ловушка для мошенника</h2>
-    <p class="text-[14px] muted mt-2 leading-relaxed">Пока ваш экран видел посторонний, мы показывали ему то, чего он ждал. На самом деле ничего не ушло:</p>
-    <div class="card p-4 mt-5">
-      ${info.amount ? `<div class="flex justify-between text-[13.5px]"><span class="muted">Переводы</span><span class="num font-semibold" style="color:var(--accent)">${fmt(info.amount)} на месте</span></div>` : ""}
-      ${info.loans ? `<div class="flex justify-between text-[13.5px] mt-2"><span class="muted">Кредит</span><span class="num">${fmt(info.loans)} не оформлен</span></div>` : ""}
-      <div class="flex justify-between text-[13.5px] mt-2"><span class="muted">Баланс</span><span class="num font-semibold">${fmt(S.client.balance)}</span></div></div>
-    ${cards ? `<div class="label mt-5 mb-2">Карты мошенника</div><ul class="flex flex-col gap-1.5 text-[13px]">${cards}</ul>` : ""}
-    <p class="text-[12.5px] faint mt-5 leading-relaxed">Удалите ${esc(S.lastRemote || "AnyDesk")} и никому не давайте доступ к телефону. Банк никогда не просит его устанавливать.</p>
-    <div class="mt-auto pt-6"><button class="btn btn-accent btn-block btn-lg" onclick="closeOverlay();go('home')">Понятно</button></div></div>`);
+  const fate = L("передана в Антифрод-центр", "Антифрод-орталығына берілді");
+  const cards = (info.cards || []).map((x) => `<li><span><b>${esc(x.label || x)}</b> — ${esc(x.fate || fate)}</span></li>`).join("");
+  const app = esc(S.lastRemote || "AnyDesk");
+  overlay(`<div class="overlay" role="alertdialog">
+    <div class="hero-ic ok">${ic("shieldCheck", 36)}</div>
+    <h2 class="h-title">${L("Это была ловушка для мошенника", "Бұл алаяққа құрылған тұзақ болды")}</h2>
+    <p class="h-text">${L("Пока ваш экран видел посторонний, мы показывали ему то, чего он ждал. На самом деле ничего не ушло:",
+      "Экраныңызды бөгде адам көріп тұрғанда, біз оған күткенін көрсеттік. Шын мәнінде ештеңе кеткен жоқ:")}</p>
+    <div class="card kv" style="margin-top:18px;padding:4px 16px">
+      ${info.amount ? `<div><span>${L("Переводы", "Аударымдар")}</span><b class="num" style="color:var(--accent-strong)">${fmt(info.amount)} ${L("на месте", "орнында")}</b></div>` : ""}
+      ${info.loans ? `<div><span>${t("loan")}</span><b class="num">${fmt(info.loans)} ${L("не оформлен", "рәсімделмеген")}</b></div>` : ""}
+      <div><span>${t("balance")}</span><b class="num">${fmt(S.client.balance)}</b></div></div>
+    ${cards ? `<div class="label" style="margin:18px 2px 8px">${L("Карты мошенника", "Алаяқтың карталары")}</div><ul class="bullets ok">${cards}</ul>` : ""}
+    <p class="foot-note" style="text-align:left">${L(`Удалите ${app} и никому не давайте доступ к телефону. Банк никогда не просит его устанавливать.`,
+      `${app} қолданбасын жойыңыз және телефонға ешкімге қол жеткізу бермеңіз. Банк оны орнатуды ешқашан сұрамайды.`)}</p>
+    <div class="mt-auto" style="padding-top:20px"><button class="btn btn-accent btn-block btn-lg" onclick="closeOverlay();go('home')">${L("Понятно", "Түсінікті")}</button></div></div>`);
 }
 
 function renderHome() {
-  const c = S.client;
+  const c = S.client, hidden = armed();
   const first = c.name.split(" ")[0];
-  const callLive = !!S.call;
-  return `<div class="px-4 pb-8 fade-in">
-    <div class="flex items-center justify-between pt-1 pb-4">
-      <div class="flex items-center gap-3"><div class="avatar" style="background:var(--accent-dim);color:var(--accent)">${esc(initials(c.name))}</div>
-        <div><div class="text-[12px] muted">${t("hello")},</div><div class="text-[15px] font-semibold">${esc(first)}</div></div></div>
-      ${langToggle()}
+  return `<div class="page fade-in">
+    <div class="hello"><div class="avatar lg">${esc(initials(c.name))}</div>
+      <div class="flex-1 min-w-0"><div class="brandline">${t("hello")},</div><div class="hello-name">${esc(first)}</div></div>
+      ${langToggle()}</div>
+    ${c.telecom_alert && !hidden ? note("danger", t("telecom"), "signal", 'role="alert"') : ""}
+    ${c.protection_mode === "on" && !hidden ? `<button class="note danger" onclick="go('settings')"><span class="note-ic">${ic("shield", 18)}</span><div>${t("protectionOn")}: <b>${esc(contactNames() || "—")}</b></div></button>` : ""}
+    <div class="bankcard">
+      <div class="bc-top"><span>${t("balance")}</span><span class="bc-brand">BCC Shield</span></div>
+      <div class="bc-sum num">${fmt(shownBalance())}</div>
+      ${c.frozen > 0 ? `<div class="bc-sub hold"><span class="num">${fmt(c.frozen)}</span> ${t("frozen")}</div>` : ""}
+      ${c.deposit > 0 ? `<div class="bc-sub">${t("depositTitle")}: <span class="num">${fmt(c.deposit)}</span></div>` : ""}
+      <div class="bc-foot"><span>${t("cardBcc")} <span class="mono">${esc(c.card)}</span></span>
+        <span class="bc-state">${ic(c.shield_enabled ? "shieldCheck" : "shield", 14)}${c.shield_enabled ? "Shield" : "Shield off"}</span></div>
     </div>
-    ${c.telecom_alert && !armed() ? `<div class="w-full mb-2 px-3 py-2.5 rounded-xl text-[12.5px] flex gap-2 items-start" style="background:var(--danger-dim);color:#ffb1a8" role="alert">
-      <span>📡</span><span>${t("telecom")}</span></div>` : ""}
-    ${c.protection_mode === "on" && !armed() ? `<button onclick="go('settings')" class="w-full text-left mb-3 px-3 py-2.5 rounded-xl text-[12.5px] flex gap-2 items-start" style="background:var(--danger-dim);color:#ffb1a8">
-      <span class="mt-0.5">${ICONS.shield.replace("<svg", '<svg width="14" height="14"')}</span><span>${t("protectionOn")}: ${esc(contactNames() || "—")}</span></button>` : ""}
-    <div class="bank-card">
-      <div class="relative z-[1] flex justify-between items-start"><span class="text-[12px] text-white/70">${t("balance")}</span>
-        <span class="text-[11px] text-white/60 mono">BCC Shield</span></div>
-      <div class="relative z-[1] mt-2 text-[30px] font-semibold num tracking-tight">${fmt(shownBalance())}</div>
-      ${c.frozen > 0 ? `<div class="relative z-[1] text-[12px] mt-0.5" style="color:#ffd58a">${fmt(c.frozen)} ${t("frozen")}</div>` : ""}
-      ${c.deposit > 0 ? `<div class="relative z-[1] text-[12px] mt-0.5 text-white/65">${t("deposit")}: <span class="num">${fmt(c.deposit)}</span></div>` : ""}
-      <div class="absolute z-[1] bottom-4 left-[18px] right-[18px] flex justify-between items-end text-[12.5px] text-white/80">
-        <span class="mono">${esc(c.card)}</span>
-        <span class="flex items-center gap-1.5">${c.shield_enabled ? `<span class="dot" style="width:14px;height:14px">${SHIELD_DOT}</span> Shield` : "Shield off"}</span></div>
+    <button class="shield-banner ${c.shield_enabled ? "" : "off"}" onclick="go('settings')">
+      <span class="sb-ic">${ic(c.shield_enabled ? "shieldCheck" : "shield", 22)}</span>
+      <span class="flex-1 min-w-0"><span class="sb-t block">${t("family")}</span><span class="sb-s block">${c.shield_enabled ? t("shieldActive") : t("shieldInactive")}${activeContacts().length ? ` · ${esc(activeContacts().map((x) => x.name).join(", "))}` : ""}</span></span>
+      ${ic("chevron", 20)}</button>
+    <div class="qa">
+      ${tile("transfer", t("transfer"), "transfer")}${tile("loan", t("loan"), "loan")}${tile("cash", t("cash"), "cash")}
+      ${tile("deposit", t("depositTitle"), "deposit")}${tile("shield", t("shield"), "settings")}
+      ${tile("call", t("callTile"), "call", S.call ? `<i class="live"></i>` : "")}
     </div>
-    <div class="grid grid-cols-3 gap-2 mt-4">
-      ${tile("transfer", t("transfer"), "transfer")}${tile("cash", t("cash"), "cash")}${tile("loan", t("loan"), "loan")}
-      ${tile("deposit", t("deposit"), "deposit")}
-      ${tile("call", t("callTile"), "call", callLive ? `<span class="live absolute top-3 right-3"></span>` : "")}
-      ${tile("shield", t("shield"), "settings")}
-    </div>
-    <div class="flex items-center justify-between mt-6 mb-1"><h3 class="text-[15px] font-semibold">${t("history")}</h3>
-      <button class="text-[13px] muted" onclick="go('history')">${t("all")}</button></div>
-    <div>${S.transfers.slice(0, 5).map(txRow).join("") || `<p class="muted text-[13px] py-4">—</p>`}</div>
+    <div class="sect"><h3>${t("history")}</h3><button onclick="go('history')">${t("all")}</button></div>
+    <div class="list">${S.transfers.slice(0, 5).map(txRow).join("") || `<p class="empty">—</p>`}</div>
   </div>`;
 }
 
 function tile(icon, label, screen, extra = "") {
-  return `<button class="tile" onclick="go('${screen}')">${extra}<span class="ic">${ICONS[icon]}</span><span class="text-[13px] font-medium leading-tight text-left">${label}</span></button>`;
+  return `<button class="qa-item" onclick="go('${screen}')">${extra}<span class="qa-ic">${ic(icon, 22)}</span><span>${label}</span></button>`;
 }
+
+const TPLS = [
+  ["scam", "K", "Kaspi •• 4417", ["«безопасный счёт»", "«қауіпсіз шот»"], 2000000],
+  ["dtp", "H", "Halyk •• 5521", ["«сыну после ДТП»", "«ЖКО-дан кейін ұлына»"], 800000],
+  ["son", "А", "Айдар", ["сын · BCC", "ұлы · BCC"], 40000],
+  ["medium", "H", "Halyk •• 7788", ["новая карта", "жаңа карта"], 250000],
+];
 
 function renderTransfer() {
   const f = S.form;
   const banks = ["BCC", "Kaspi", "Halyk", "Freedom", "Jusan", "Forte"];
-  return `${header(t("transfer"))}<div class="px-4 pb-8 fade-in">
-    <div class="seg mb-4"><button class="${f.mode === "card" ? "on" : ""}" onclick="setMode('card')">${t("byCard")}</button>
+  return `${header(t("transfer"))}<div class="page fade-in">
+    <div class="seg wide"><button class="${f.mode === "card" ? "on" : ""}" onclick="setMode('card')">${t("byCard")}</button>
       <button class="${f.mode === "phone" ? "on" : ""}" onclick="setMode('phone')">${t("byPhone")}</button></div>
-    <div class="label mb-2">${t("bank")}</div>
-    <div class="flex flex-wrap gap-1.5 mb-4">${banks.map((b) => `<button class="chip ${f.bank === b ? "on" : ""}" onclick="setBank('${b}')">${b}</button>`).join("")}</div>
-    ${f.mode === "card"
-      ? `<label class="label block mb-2" for="f-card">${t("card")}</label><input id="f-card" class="input mono" inputmode="numeric" placeholder="0000 0000 0000 0000" value="${esc(f.card)}">`
-      : `<label class="label block mb-2" for="f-phone">${t("phone")}</label><input id="f-phone" class="input mono" inputmode="tel" placeholder="+7 7__ ___ __ __" value="${esc(f.phone)}">`}
-    <label class="label block mb-2 mt-4" for="f-amount">${t("amount")}</label>
-    <div class="relative"><input id="f-amount" class="input num text-[20px] h-[52px] pr-10" inputmode="numeric" placeholder="0" value="${esc(f.amount)}">
-      <span class="absolute right-4 top-1/2 -translate-y-1/2 muted">₸</span></div>
-    <div class="text-[12px] muted mt-2">${t("balance")}: <span class="num">${fmt(S.client.balance)}</span></div>
-    <div id="recip-check">${recipBadge()}</div>
-    <div class="label mt-6 mb-2">${t("templates")}</div>
-    <div class="flex flex-col gap-1.5">
-      <button class="card-2 text-left px-3 py-2.5 text-[13px] flex justify-between items-center" onclick="tpl('scam')"><span>Kaspi •• 4417 <span class="muted">· «безопасный счёт»</span></span><span class="num">2 000 000 ₸</span></button>
-      <button class="card-2 text-left px-3 py-2.5 text-[13px] flex justify-between items-center" onclick="tpl('dtp')"><span>Halyk •• 5521 <span class="muted">· «сыну после ДТП»</span></span><span class="num">800 000 ₸</span></button>
-      <button class="card-2 text-left px-3 py-2.5 text-[13px] flex justify-between items-center" onclick="tpl('son')"><span>Айдар (сын) <span class="muted">· BCC</span></span><span class="num">40 000 ₸</span></button>
-      <button class="card-2 text-left px-3 py-2.5 text-[13px] flex justify-between items-center" onclick="tpl('medium')"><span>Halyk •• 7788 <span class="muted">· новая карта</span></span><span class="num">250 000 ₸</span></button>
-    </div>
-    <button class="btn btn-accent btn-lg btn-block mt-6" id="send-btn" onclick="submitTransfer()">${t("send")}</button>
-    <p class="text-[11.5px] faint text-center mt-3">${S.client.shield_enabled ? t("shieldOnNote") : ""}</p>
+    <div class="field"><span class="label">${t("bank")}</span>
+      <div class="chips">${banks.map((b) => `<button class="chip ${f.bank === b ? "on" : ""}" onclick="setBank('${b}')">${b}</button>`).join("")}</div></div>
+    <div class="field">${f.mode === "card"
+      ? `<label class="label" for="f-card">${t("card")}</label><input id="f-card" class="input mono" inputmode="numeric" autocomplete="off" placeholder="•••• •••• •••• 0000" value="${esc(f.card)}">`
+      : `<label class="label" for="f-phone">${t("phone")}</label><input id="f-phone" class="input mono" inputmode="tel" autocomplete="off" placeholder="+7 7__ ___ __ __" value="${esc(f.phone)}">`}
+      <div id="recip-check">${recipBadge()}</div></div>
+    <div class="field"><label class="label" for="f-amount">${t("amount")}</label>
+      <div class="amount"><input id="f-amount" class="input num" inputmode="numeric" autocomplete="off" placeholder="0" value="${esc(f.amount)}"><span>₸</span></div>
+      <div class="row-sub" style="margin:8px 2px 0">${t("balance")}: <span class="num">${fmt(shownBalance())}</span></div></div>
+    <button class="btn btn-accent btn-lg btn-block" style="margin-top:18px" id="next-btn" onclick="confirmTransfer()">${t("next")}</button>
+    <p class="foot-note">${S.client.shield_enabled && !armed() ? t("shieldOnNote") : ""}</p>
+    <div class="sect"><h3>${t("templates")}</h3></div>
+    <div class="list">${TPLS.map(([id, letter, name, sub, sum]) => `<button class="tpl" onclick="tpl('${id}')"><span class="avatar gray">${letter}</span>
+      <span class="flex-1 min-w-0"><span class="row-title block">${name}</span><span class="row-sub block">${L(sub[0], sub[1])}</span></span>
+      <span class="row-sum num">${fmt(sum)}</span></button>`).join("")}</div>
   </div>`;
 }
 
-function renderLoan() {
-  const presets = [500000, 1500000, 3000000];
-  S.loanAmount ??= 1500000;
-  return `${header(t("loanTitle"))}<div class="px-4 pb-8 fade-in">
-    <p class="text-[13px] muted mb-5">${t("loanNote")}</p>
-    ${(S.client.protection_mode === "on" || S.call?.risk >= 0.5 || S.client.telecom_alert) && !armed() ? `<div class="mb-4 px-3 py-2.5 rounded-xl text-[12.5px]" style="background:var(--danger-dim);color:#ffb1a8"><span class="flex gap-2"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" class="flex-none mt-px"><path d="M12 8v5M12 16.5v.5"/><path d="M10.3 3.9 2.6 17.3A2 2 0 0 0 4.3 20h15.4a2 2 0 0 0 1.7-2.7L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg><span>${t("loanWarn")}</span></span></div>` : ""}
-    <div class="card p-5 text-center"><div class="label">${t("amount")}</div>
-      <div class="text-[34px] font-semibold num mt-1">${fmt(S.loanAmount)}</div>
-      <div class="flex justify-center gap-1.5 mt-4">${presets.map((p) => `<button class="chip ${S.loanAmount === p ? "on" : ""}" onclick="S.loanAmount=${p};render()">${fmtShort(p)}</button>`).join("")}</div>
-      <div class="grid grid-cols-2 gap-3 mt-5 text-left text-[12.5px]"><div class="card-2 p-3"><div class="muted">Срок</div><div class="mt-0.5">24 мес.</div></div>
-        <div class="card-2 p-3"><div class="muted">Платёж</div><div class="mt-0.5 num">${fmt(S.loanAmount / 24 * 1.12)}</div></div></div>
-    </div>
-    <button class="btn btn-pale btn-lg btn-block mt-5" onclick="takeLoan(this)">${t("getLoan")} ${fmt(S.loanAmount)}</button>
-  </div>`;
+// The last look before the money moves: who, how much, and what the bank knows about the recipient's account.
+function confirmTransfer() {
+  readForm();
+  const f = S.form, amount = Number(String(f.amount).replace(/\D/g, ""));
+  if (!amount) return toast(t("enterAmount"));
+  const dest = f.mode === "card" ? maskCard(f.card) : f.phone;
+  overlay(`<div class="scrim" onclick="closeOverlay()"></div><div class="sheet" role="dialog" aria-label="${t("confirmTitle")}">
+    <div class="grabber"></div><h3 class="sheet-title">${t("confirmTitle")}</h3>
+    <div class="kv" style="margin-top:8px"><div><span>${t("recipient")}</span><b>${esc(f.bank)} ${esc(dest)}</b></div>
+      <div><span>${t("amount")}</span><b class="num">${fmt(amount)}</b></div></div>
+    ${recipBadge()}
+    <div class="grid2" style="margin-top:14px"><button class="btn" onclick="closeOverlay()">${t("cancel")}</button>
+      <button class="btn btn-accent" id="send-btn" onclick="closeOverlay();submitTransfer()">${t("send")}</button></div></div>`);
 }
 
 function dangerNote(key) {
   const c = S.client;
-  return (c.protection_mode === "on" || S.call?.risk >= 0.5 || c.telecom_alert) && !armed()
-    ? `<div class="mb-4 px-3 py-2.5 rounded-xl text-[12.5px]" style="background:var(--danger-dim);color:#ffb1a8"><span class="flex gap-2"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" class="flex-none mt-px"><path d="M12 8v5M12 16.5v.5"/><path d="M10.3 3.9 2.6 17.3A2 2 0 0 0 4.3 20h15.4a2 2 0 0 0 1.7-2.7L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg><span>${t(key)}</span></span></div>` : "";
+  return (c.protection_mode === "on" || S.call?.risk >= 0.5 || c.telecom_alert) && !armed() ? note("danger", t(key)) : "";
+}
+
+function amountCard(value, presets, field, extra = "") {
+  return `<div class="card" style="padding:20px 16px;text-align:center"><div class="label">${t("amount")}</div>
+    <div class="big-sum num" style="margin-top:4px">${fmt(value)}</div>
+    <div class="chips" style="justify-content:center;margin-top:14px">${presets.map((p) => `<button class="chip ${value === p ? "on" : ""}" style="background:${value === p ? "" : "var(--surface-2)"};box-shadow:none" onclick="S.${field}=${p};render()">${fmtShort(p)}</button>`).join("")}</div>${extra}</div>`;
+}
+
+function renderLoan() {
+  S.loanAmount ??= 1500000;
+  return `${header(t("loanTitle"))}<div class="page fade-in">
+    <p class="h-text" style="margin:0 2px 14px">${t("loanNote")}</p>
+    ${dangerNote("loanWarn")}
+    ${amountCard(S.loanAmount, [500000, 1500000, 3000000], "loanAmount", `<div class="kv" style="margin-top:14px;text-align:left">
+      <div><span>${t("term")}</span><b>24 ${t("months")}</b></div><div><span>${t("payment")}</span><b class="num">${fmt(S.loanAmount / 24 * 1.12)}</b></div></div>`)}
+    <button class="btn btn-accent btn-lg btn-block" style="margin-top:16px" onclick="takeLoan(this)">${t("getLoan")} ${fmt(S.loanAmount)}</button>
+  </div>`;
 }
 
 function renderCash() {
-  const presets = [100000, 500000, 2000000];
   S.cashAmount ??= 500000;
-  return `${header(t("cashTitle"))}<div class="px-4 pb-8 fade-in">
-    <p class="text-[13px] muted mb-5">${t("cashNote")}</p>
+  return `${header(t("cashTitle"))}<div class="page fade-in">
+    <p class="h-text" style="margin:0 2px 14px">${t("cashNote")}</p>
     ${dangerNote("cashWarn")}
-    <div class="card p-5 text-center"><div class="label">${t("amount")}</div>
-      <div class="text-[34px] font-semibold num mt-1">${fmt(S.cashAmount)}</div>
-      <div class="flex justify-center gap-1.5 mt-4">${presets.map((p) => `<button class="chip ${S.cashAmount === p ? "on" : ""}" onclick="S.cashAmount=${p};render()">${fmtShort(p)}</button>`).join("")}</div>
-      <div class="text-[12px] muted mt-4">${t("balance")}: <span class="num">${fmt(S.client.balance)}</span></div></div>
-    <button class="btn btn-accent btn-lg btn-block mt-5" onclick="submitTransfer({kind:'cash', amount:S.cashAmount, behavior:{fill_seconds:10}})">${t("cashGo")} ${fmt(S.cashAmount)}</button>
-    <p class="text-[11.5px] faint text-center mt-3">${S.client.shield_enabled ? t("shieldOnNote") : ""}</p>
+    ${amountCard(S.cashAmount, [100000, 500000, 2000000], "cashAmount", `<div class="row-sub" style="margin-top:14px">${t("balance")}: <span class="num">${fmt(shownBalance())}</span></div>`)}
+    <button class="btn btn-accent btn-lg btn-block" style="margin-top:16px" onclick="submitTransfer({kind:'cash', amount:S.cashAmount, behavior:{fill_seconds:10}})">${t("cashGo")} ${fmt(S.cashAmount)}</button>
+    <p class="foot-note">${S.client.shield_enabled && !armed() ? t("shieldOnNote") : ""}</p>
   </div>`;
 }
 
 function renderDeposit() {
   const d = S.client.deposit || 0;
-  return `${header(t("depositTitle"))}<div class="px-4 pb-8 fade-in">
+  return `${header(t("depositTitle"))}<div class="page fade-in">
     ${dangerNote("depositWarn")}
-    <div class="card p-5"><div class="label">${t("deposit")}</div>
-      <div class="text-[34px] font-semibold num mt-1">${d > 0 ? fmt(d) : "—"}</div>
-      <div class="text-[13px] muted mt-1">${d > 0 ? t("depositNote") : t("depositEmpty")}</div></div>
-    ${d > 0 ? `<p class="text-[12.5px] muted mt-4 leading-relaxed">${t("depositLoss")}</p>
-      <button class="btn btn-block btn-lg mt-4" onclick="submitTransfer({kind:'deposit', behavior:{fill_seconds:10}})">${t("depositClose")}</button>` : ""}
+    <div class="card" style="padding:20px 18px"><div class="flex items-center gap-3"><span class="qa-ic">${ic("deposit", 22)}</span>
+        <div><div class="label">${t("deposit")}</div><div class="row-sub">${d > 0 ? t("depositNote") : t("depositEmpty")}</div></div></div>
+      <div class="big-sum num" style="margin-top:14px">${d > 0 ? fmt(d) : "—"}</div></div>
+    ${d > 0 ? `${note("warn", t("depositLoss"), "info", 'style="margin-top:12px"')}
+      <button class="btn btn-pale btn-block btn-lg" style="margin-top:4px" onclick="submitTransfer({kind:'deposit', behavior:{fill_seconds:10}})">${t("depositClose")}</button>` : ""}
   </div>`;
 }
 
@@ -325,45 +383,45 @@ function phoneCard() {
   const p = isPhone() ? S.call.phone : null;
   const remote = S.client.remote_app;
   const factors = (S.call?.context || []).filter((f) => f.points > 0 || f.code === "caller_contact");
-  return `<div class="card p-4">
-    <div class="flex items-center justify-between"><span class="label">${t("phoneTitle")}</span>
+  return `<div class="card" style="padding:16px">
+    <div class="flex items-center justify-between gap-2"><span class="label">${t("phoneTitle")}</span>
       ${p ? `<span class="pill ${S.call.level === "high" ? "high" : S.call.level === "medium" ? "medium" : "low"} num">${t("ctxRisk")} ${pct(S.call.context_risk || 0)}</span>` : ""}</div>
-    ${p ? `<div class="flex items-center gap-3 mt-3"><div class="avatar" style="background:${p.caller_kind === "contact" ? "var(--accent-dim)" : "var(--danger-dim)"};color:${p.caller_kind === "contact" ? "var(--accent)" : "var(--danger)"}">${ICONS.call.replace("<svg", '<svg width="16" height="16"')}</div>
-        <div class="flex-1 min-w-0"><div class="text-[15px] font-semibold truncate">${esc(callerName(p))}</div>
-          <div class="text-[12px] muted"><span class="num" data-since="${esc(p.started_at)}">${mmss(p.started_at)}</span> · ${p.incoming ? "входящий" : "исходящий"}</div></div></div>
-      <ul class="mt-3 flex flex-col gap-1.5 text-[12.5px]">${factors.map((f) => `<li class="flex gap-2 justify-between"><span>${esc(reasonText(f))}</span><span class="num faint">${f.points ? "+" + Math.round(f.points * 100) : ""}</span></li>`).join("")}</ul>`
-      : `<p class="text-[13.5px] muted mt-2">${t("phoneNone")}${remote ? ` · <span style="color:var(--danger)">${esc(remote)}</span>` : ""}</p>`}
-    <p class="text-[11.5px] faint mt-3 leading-snug">${t("phoneHow")}</p></div>`;
+    ${p ? `<div class="flex items-center gap-3" style="margin-top:12px"><div class="avatar ${p.caller_kind === "contact" ? "" : "red"}">${ic("call", 18)}</div>
+        <div class="flex-1 min-w-0"><div class="row-title" style="font-size:16px;font-weight:700">${esc(callerName(p))}</div>
+          <div class="row-sub"><span class="num" data-since="${esc(p.started_at)}">${mmss(p.started_at)}</span> · ${p.incoming ? t("incoming") : t("outgoing")}</div></div></div>
+      <div class="kv" style="margin-top:8px">${factors.map((f) => `<div><span style="color:var(--text)">${esc(reasonText(f))}</span><b class="num" style="color:var(--danger)">${f.points ? "+" + Math.round(f.points * 100) : ""}</b></div>`).join("")}</div>`
+      : `<p class="h-text" style="margin-top:8px">${t("phoneNone")}${remote ? ` · <b style="color:var(--danger)">${esc(remote)}</b>` : ""}</p>`}
+    <p class="foot-note" style="text-align:left;margin-top:10px">${t("phoneHow")}</p></div>`;
 }
 
 function hangupButton() {
-  return S.call ? `<button class="btn btn-danger btn-block mt-3" onclick="endCall('hangup')">${t("demoHang")}</button>` : "";
+  return S.call ? `<button class="btn btn-danger btn-block" style="margin-top:12px" onclick="endCall('hangup')">${t("demoHang")}</button>` : "";
 }
 
 function renderCall() {
   const speaker = S.call && (S.call.speech_risk > 0 || S.speakerOpen);
-  return `${header(t("callTile"))}<div class="px-4 pb-8 fade-in">
+  return `${header(t("callTile"))}<div class="page fade-in">
     ${phoneCard()}
     ${hangupButton()}
-    <div class="card-2 p-4 mt-5">
-      <div class="flex items-center gap-2">${ICONS.mic}<span class="text-[14px] font-semibold">${t("speakerTitle")}</span></div>
-      <p class="text-[12px] muted mt-1.5 leading-snug">${t("speakerNote")}</p>
-      ${speaker ? `<div class="mt-3 flex flex-col items-center">
+    <div class="card" style="padding:16px;margin-top:14px">
+      <div class="flex items-center gap-2" style="font-size:15px;font-weight:700">${ic("mic", 18)}<span>${t("speakerTitle")}</span></div>
+      <p class="row-sub" style="margin-top:6px;line-height:1.4">${t("speakerNote")}</p>
+      ${speaker ? `<div class="flex flex-col items-center" style="margin-top:12px">
         <div id="gauge" class="w-full flex justify-center"></div>
-        <div id="scheme" class="text-[12.5px] muted -mt-1 h-5"></div>
-        <div class="w-full mt-2" id="spark"></div>
-        <div id="cats" class="flex flex-wrap gap-1 justify-center mt-2"></div></div>
-      <div class="flex items-center justify-between mt-3 mb-2"><span class="label">Лента разговора</span>
-        <span class="text-[11px] faint" id="llm-badge"></span></div>
-      <div id="feed" class="card p-3 h-[150px] scroll flex flex-col gap-2 text-[13.5px] leading-snug"></div>
-      <form class="flex gap-2 mt-3" onsubmit="sendPhrase(event)">
-        <input id="phrase" class="input h-10 text-[14px]" placeholder="${t("manual")}…" autocomplete="off">
-        <button class="btn btn-pale h-10" type="submit">${t("sendPhrase")}</button></form>
-      <button id="mic-btn" class="btn btn-block mt-2" onclick="toggleMic()">${ICONS.mic}<span>${t("mic")}</span></button>
-      <div class="label mt-4 mb-2">${t("scenarios")}</div>
-      <div class="flex flex-col gap-1.5" id="scen"></div>
-      <p class="text-[11px] faint text-center mt-3">${t("privacy")}</p>`
-      : `<button class="btn btn-block mt-3" onclick="startCall(this)">${t("speakerStart")}</button>`}
+        <div id="scheme" class="row-sub" style="height:20px;margin-top:-4px"></div>
+        <div class="w-full" style="margin-top:8px" id="spark"></div>
+        <div id="cats" class="chips" style="justify-content:center;gap:4px;margin-top:8px"></div></div>
+      <div class="flex items-center justify-between" style="margin:12px 0 8px"><span class="label">${t("feedTitle")}</span>
+        <span class="row-sub" id="llm-badge"></span></div>
+      <div id="feed" class="card-2 scroll flex flex-col gap-2" style="padding:12px;height:150px;font-size:13.5px;line-height:1.35"></div>
+      <form class="flex gap-2" style="margin-top:12px" onsubmit="sendPhrase(event)">
+        <input id="phrase" class="input" style="height:46px;font-size:14px;box-shadow:none;background:var(--surface-2)" placeholder="${t("manual")}…" autocomplete="off">
+        <button class="btn btn-accent" type="submit">${t("sendPhrase")}</button></form>
+      <button id="mic-btn" class="btn btn-block" style="margin-top:8px" onclick="toggleMic()">${ic("mic", 18)}<span>${t("mic")}</span></button>
+      <div class="label" style="margin:16px 0 8px">${t("scenarios")}</div>
+      <div class="flex flex-col gap-2" id="scen"></div>
+      <p class="foot-note">${t("privacy")}</p>`
+      : `<button class="btn btn-pale btn-block" style="margin-top:12px" onclick="startCall(this)">${t("speakerStart")}</button>`}
     </div></div>`;
 }
 
@@ -375,7 +433,7 @@ function updatePill() {
   if (!isPhone()) { el.innerHTML = ""; return; }
   const p = S.call.phone;
   const hot = S.call.level !== "low" && !armed();
-  el.innerHTML = `<button class="call-pill ${hot ? "hot" : ""}" onclick="go('call')" aria-label="${esc(callerName(p))}">${ICONS.call.replace("<svg", '<svg width="12" height="12"')}<span class="num">${mmss(p.started_at)}</span></button>`;
+  el.innerHTML = `<button class="call-pill ${hot ? "hot" : ""}" onclick="go('call')" aria-label="${esc(callerName(p))}">${ic("call", 12)}<span class="num">${mmss(p.started_at)}</span></button>`;
 }
 setInterval(() => { updatePill(); document.querySelectorAll("[data-since]").forEach((e) => (e.textContent = mmss(e.dataset.since))); }, 1000);
 
@@ -384,10 +442,10 @@ function renderScenarios() {
   if (!el) return;
   const scam = S.scenarios.filter((s) => s.kind === "scam");
   const normal = S.scenarios.filter((s) => s.kind !== "scam");
-  el.innerHTML = scam.map((s) => `<button class="card-2 text-left px-3 py-2.5 text-[13px] flex items-center gap-2.5" onclick="runScenario('${s.id}')">
-      <span class="w-6 h-6 rounded-md grid place-items-center" style="background:var(--danger-dim);color:var(--danger)">${ICONS.play}</span>${esc(s.title)}</button>`).join("") +
-    `<div class="card-2 px-3 py-2.5 text-[13px]"><div class="flex items-center gap-2.5"><span class="w-6 h-6 rounded-md grid place-items-center" style="background:var(--accent-dim);color:var(--accent)">${ICONS.play}</span>Обычный звонок</div>
-      <div class="flex gap-1.5 mt-2 pl-[34px]">${normal.map((s) => `<button class="chip" onclick="runScenario('${s.id}')">${esc(s.title.split(": ")[1] || s.title)}</button>`).join("")}</div></div>`;
+  const badge = (cls) => `<span class="avatar ${cls}" style="width:28px;height:28px;border-radius:9px">${ic("play", 12)}</span>`;
+  el.innerHTML = scam.map((s) => `<button class="card-2 text-left flex items-center gap-3" style="padding:10px 12px;font-size:13.5px" onclick="runScenario('${s.id}')">${badge("red")}<span>${esc(s.title)}</span></button>`).join("") +
+    `<div class="card-2" style="padding:10px 12px;font-size:13.5px"><div class="flex items-center gap-3">${badge("")}<span>${t("normalCall")}</span></div>
+      <div class="chips" style="margin:8px 0 0 40px;gap:6px">${normal.map((s) => `<button class="chip" style="height:30px;padding:0 10px;font-size:12.5px" onclick="runScenario('${s.id}')">${esc(s.title.split(": ")[1] || s.title)}</button>`).join("")}</div></div>`;
 }
 
 function updateCallView() {
@@ -397,61 +455,65 @@ function updateCallView() {
   $("#scheme").textContent = c.risk >= 0.5 && c.scheme_label ? `${t("scheme")}: ${S.lang === "kk" ? c.scheme_label.kk : c.scheme_label.ru}` : "";
   $("#spark").innerHTML = sparkSVG(c.history.map((h) => h.score), 320, 48);
   $("#cats").innerHTML = Object.values(c.categories || {}).map((l) => `<span class="pill high">${esc(S.lang === "kk" ? l.kk : l.ru)}</span>`).join("");
-  $("#llm-badge").textContent = c.llm ? `LLM: ${pct(c.llm.is_scam_probability)}` : (S.cfg.llm_enabled ? "LLM: ожидание" : "ключевые слова");
+  $("#llm-badge").textContent = c.llm ? `LLM: ${pct(c.llm.is_scam_probability)}` : (S.cfg.llm_enabled ? L("LLM: ожидание", "LLM: күту") : L("ключевые слова", "кілт сөздер"));
   const feed = $("#feed");
-  feed.innerHTML = c.feed.length ? c.feed.map((f) => `<div class="feed-item flex gap-2"><span class="text-[10px] mono faint mt-1 w-8 flex-none">${f.source === "mic" ? "MIC" : f.source === "scenario" ? "SCN" : "TXT"}</span>
+  feed.innerHTML = c.feed.length ? c.feed.map((f) => `<div class="feed-item flex gap-2"><span class="mono" style="font-size:10px;color:var(--faint);margin-top:4px;width:32px;flex:none">${f.source === "mic" ? "MIC" : f.source === "scenario" ? "SCN" : "TXT"}</span>
     <span>${f.segments.map((s) => (s.hit ? `<mark class="hit">${esc(s.t)}</mark>` : esc(s.t))).join("")}</span></div>`).join("")
-    : `<p class="faint text-[13px] m-auto">${t("feedEmpty")}</p>`;
+    : `<p class="empty" style="margin:auto;padding:0">${t("feedEmpty")}</p>`;
   feed.scrollTop = feed.scrollHeight;
   const mb = $("#mic-btn");
   if (mb) { mb.classList.toggle("btn-pale", S.mic.on); mb.querySelector("span").textContent = S.mic.on ? t("micOn") : t("mic"); }
 }
 
 function renderHistory() {
-  return `${header(t("history"))}<div class="px-4 pb-8 fade-in">${S.transfers.map(txRow).join("")}</div>`;
+  return `${header(t("history"))}<div class="page fade-in"><div class="list">${S.transfers.map(txRow).join("") || `<p class="empty">—</p>`}</div></div>`;
 }
 
-const STATUS_TC = { active: ["low", "подключён"], invited: ["medium", "ждёт принятия"], approval: ["medium", "ждёт разрешения"] };
+const STATUS_TC = { active: ["low", "подключён", "қосылған"], invited: ["medium", "ждёт принятия", "қабылдауды күтуде"], approval: ["medium", "ждёт разрешения", "рұқсат күтуде"] };
 
 function contactCard(tc) {
-  const [cls, label] = STATUS_TC[tc.status] || ["neutral", tc.status];
+  const [cls, ru, kk] = STATUS_TC[tc.status] || ["neutral", tc.status, tc.status];
   const r = tc.rules, bot = S.cfg.telegram_bot_username;
   const firstActive = activeContacts()[0];
-  const rules = [`от ${fmt(r.threshold)}`, r.confirm_new && "новые получатели", r.confirm_loans && "кредиты"].filter(Boolean).join(" · ");
+  const rules = [L(`от ${fmt(r.threshold)}`, `${fmt(r.threshold)} бастап`), r.confirm_new && L("новые получатели", "жаңа алушылар"), r.confirm_loans && L("кредиты", "несиелер")].filter(Boolean).join(" · ");
   let body = "";
   if (tc.status === "approval") {
-    body = `<div class="text-[12.5px] muted mt-3 leading-relaxed">Добавить нового человека может разрешить только ${esc(firstActive ? firstActive.name : "текущее доверенное лицо")}: мы отправили ему запрос. Так мошенник не сможет «добавить сотрудника банка».</div>`;
+    const who = esc(firstActive ? firstActive.name : L("текущее доверенное лицо", "қазіргі сенімді адам"));
+    body = `<p class="row-sub" style="margin-top:12px;line-height:1.45">${L(`Добавить нового человека может разрешить только ${who}: мы отправили ему запрос. Так мошенник не сможет «добавить сотрудника банка».`,
+      `Жаңа адамды қосуға тек ${who} рұқсат бере алады: оған сұраныс жібердік. Осылайша алаяқ «банк қызметкерін» қоса алмайды.`)}</p>`;
   } else if (tc.link_code) {
     const deep = bot ? `https://t.me/${encodeURIComponent(bot)}?start=${encodeURIComponent(tc.link_code)}` : "";
-    body = `<div class="mt-3 pt-3 border-t hair"><div class="text-[12.5px] muted">${tc.status === "invited" ? `Отправьте ${esc(tc.name)} приглашение — он примет его в Telegram и подтвердит свой номер:` : "Подключите Telegram:"}</div>
-      ${deep ? `<a class="btn btn-sm btn-accent btn-block mt-2" target="_blank" rel="noopener" href="${deep}">Открыть @${esc(bot)}</a>
-        <div class="text-[11.5px] muted mt-2 break-all select-all mono">${esc(deep)}</div>` : `<div class="text-[12px] faint mt-1">Бот выключен (нет TELEGRAM_BOT_TOKEN).</div>`}
-      <div class="mono text-[12.5px] mt-2 card-2 px-3 py-2 select-all">/start ${esc(tc.link_code)}</div>
-      ${tc.status === "invited" ? `<a class="link text-[12px] mt-2 inline-block" target="_blank" href="/relative?invite=${encodeURIComponent(tc.link_code)}">Принять в браузере (демо) ↗</a>` : ""}</div>`;
+    body = `<div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--line)"><div class="row-sub">${tc.status === "invited"
+        ? L(`Отправьте ${esc(tc.name)} приглашение — он примет его в Telegram и подтвердит свой номер:`, `${esc(tc.name)} үшін шақыру жіберіңіз — ол оны Telegram-да қабылдап, нөмірін растайды:`)
+        : L("Подключите Telegram:", "Telegram-ды қосыңыз:")}</div>
+      ${deep ? `<a class="btn btn-sm btn-accent btn-block" style="margin-top:8px" target="_blank" rel="noopener" href="${deep}">${L("Открыть", "Ашу")} @${esc(bot)}</a>
+        <div class="code" style="margin-top:8px;font-size:11.5px">${esc(deep)}</div>` : `<div class="row-sub" style="margin-top:4px;color:var(--faint)">${L("Бот выключен (нет TELEGRAM_BOT_TOKEN).", "Бот өшірулі (TELEGRAM_BOT_TOKEN жоқ).")}</div>`}
+      <div class="code" style="margin-top:8px">/start ${esc(tc.link_code)}</div>
+      ${tc.status === "invited" ? `<a class="link" style="font-size:12.5px;margin-top:10px;display:inline-block" target="_blank" href="/relative?invite=${encodeURIComponent(tc.link_code)}">${L("Принять в браузере (демо)", "Браузерде қабылдау (демо)")}</a>` : ""}</div>`;
   }
-  const cancel = tc.status !== "active" ? `<button class="btn btn-sm btn-ghost" onclick="cancelContact(${tc.id}, this)" aria-label="Отменить">✕</button>` : "";
-  return `<div class="card p-4 fade-in"><div class="flex items-center gap-3"><div class="avatar" style="background:${tc.status === "active" ? "var(--accent-dim)" : "var(--surface-3)"};color:${tc.status === "active" ? "var(--accent)" : "var(--muted)"}">${esc(initials(tc.name))}</div>
-      <div class="flex-1 min-w-0"><div class="text-[14px] font-medium truncate">${esc(tc.name)} <span class="muted font-normal">(${esc(tc.relation)})</span></div>
-        <div class="text-[12px] muted mono">${esc(tc.phone)}</div></div><span class="pill ${cls}">${label}</span>${cancel}</div>
-    <div class="text-[12px] muted mt-3">Подтверждает: <span class="text-[color:var(--text)]">${esc(rules)}</span></div>
-    <div class="text-[12px] muted mt-1">Видит: <span class="text-[color:var(--text)]">${r.notify_all ? "все переводы" : "только рискованные"}</span>${tc.status === "active" ? ` · ${tc.telegram_linked ? "Telegram ✓" : "веб-кабинет"}` : ""}</div>
+  const cancel = tc.status !== "active" ? `<button class="icon-btn" style="width:32px;height:32px;color:var(--muted)" onclick="cancelContact(${tc.id}, this)" aria-label="${t("cancel")}">${ic("cross", 16)}</button>` : "";
+  return `<div class="card" style="padding:16px"><div class="flex items-center gap-3"><div class="avatar ${tc.status === "active" ? "" : "gray"}">${esc(initials(tc.name))}</div>
+      <div class="flex-1 min-w-0"><div class="row-title">${esc(tc.name)} <span style="color:var(--muted);font-weight:400">(${esc(relLabel(tc.relation))})</span></div>
+        <div class="row-sub mono">${esc(tc.phone)}</div></div><span class="pill ${cls}">${L(ru, kk)}</span>${cancel}</div>
+    <div class="row-sub" style="margin-top:12px">${L("Подтверждает", "Растайды")}: <span style="color:var(--text)">${esc(rules)}</span></div>
+    <div class="row-sub" style="margin-top:4px">${L("Видит", "Көреді")}: <span style="color:var(--text)">${r.notify_all ? L("все переводы", "барлық аударымдар") : L("только рискованные", "тек қауіптілерін")}</span>${tc.status === "active" ? ` · ${tc.telegram_linked ? L("Telegram подключён", "Telegram қосылған") : L("веб-кабинет", "веб-кабинет")}` : ""}</div>
     ${body}</div>`;
 }
 
 function renderSettings() {
   const c = S.client, list = c.contacts || [];
-  return `${header(t("family"))}<div class="px-4 pb-8 fade-in flex flex-col gap-3">
-    <div class="card p-4 flex items-center justify-between gap-3"><div><div class="text-[14px] font-medium">${t("shieldToggle")}</div>
-      <div class="text-[12px] muted mt-0.5">${t("shieldOffNote")}</div></div>
-      <button class="switch ${c.shield_enabled ? "on" : ""}" onclick="toggleShield()" aria-label="${t("shieldToggle")}"></button></div>
+  return `${header(t("family"))}<div class="page fade-in stack">
+    <div class="card flex items-center justify-between gap-3" style="padding:16px"><div><div style="font-size:15px;font-weight:700">${t("shieldToggle")}</div>
+      <div class="row-sub" style="margin-top:3px;line-height:1.4">${t("shieldOffNote")}</div></div>
+      <button class="switch ${c.shield_enabled ? "on" : ""}" onclick="toggleShield()" role="switch" aria-checked="${!!c.shield_enabled}" aria-label="${t("shieldToggle")}"></button></div>
     <div id="shield-msg"></div>
-    <div class="flex items-center justify-between mt-2"><span class="label">${t("trustedList")}</span><span class="text-[12px] muted">${list.length}/5</span></div>
-    ${list.length ? list.map(contactCard).join("") : `<div class="card p-5 text-center"><div class="w-14 h-14 mx-auto rounded-2xl grid place-items-center" style="background:var(--surface-3);color:var(--muted)">${ICONS.shield.replace("<svg", '<svg width="26" height="26"')}</div>
-      <p class="text-[13px] muted mt-3 leading-relaxed">${t("familyEmpty")}</p></div>`}
-    ${list.length < 5 ? `<button class="btn btn-accent btn-block btn-lg" onclick="go('addContact')">＋ ${t("addTrusted")}</button>` : ""}
-    <div class="card p-4 flex justify-between items-center mt-2"><span class="text-[14px]">${t("protection")}</span>
-      <span class="pill ${c.protection_mode === "on" ? "high" : "low"}">${c.protection_mode === "on" ? t("on") : t("off")}</span></div>
-    <div class="card p-4 flex justify-between items-center"><span class="text-[14px]">${t("language")}</span>${langToggle()}</div>
+    <div class="sect" style="margin:6px 2px 0"><h3>${t("trustedList")}</h3><span class="row-sub">${list.length}/5</span></div>
+    ${list.length ? list.map(contactCard).join("") : `<div class="card" style="padding:24px 18px;text-align:center"><div class="hero-ic ok" style="margin:0 auto">${ic("shield", 34)}</div>
+      <p class="h-text">${t("familyEmpty")}</p></div>`}
+    ${list.length < 5 ? `<button class="btn btn-accent btn-block btn-lg" onclick="go('addContact')">${ic("plus", 18)}${t("addTrusted")}</button>` : ""}
+    <div class="list"><div class="row" style="justify-content:space-between"><span style="font-size:14.5px">${t("protection")}</span>
+        <span class="pill ${c.protection_mode === "on" ? "high" : "low"}">${c.protection_mode === "on" ? t("on") : t("off")}</span></div>
+      <div class="row" style="justify-content:space-between"><span style="font-size:14.5px">${t("language")}</span>${langToggle()}</div></div>
   </div>`;
 }
 
@@ -460,25 +522,24 @@ const NEW_TC = () => ({ name: "", relation: "сын", phone: "", threshold: 1000
 
 function renderAddContact() {
   const f = (S.newTc ||= NEW_TC());
-  const toggle = (k, label, note) => `<div class="flex items-center justify-between gap-3 py-3 border-b hair"><div><div class="text-[14px]">${label}</div>${note ? `<div class="text-[11.5px] muted mt-0.5">${note}</div>` : ""}</div>
-    <button type="button" class="switch ${f[k] ? "on" : ""}" onclick="S.newTc.${k}=!S.newTc.${k};render()" aria-label="${label}"></button></div>`;
-  return `<div class="flex items-center gap-2 px-4 pt-2 pb-3 sticky top-0 z-10 bg-[#0d0d0c]/90 backdrop-blur">
-      <button class="w-9 h-9 grid place-items-center rounded-full hover:bg-white/5" onclick="go('settings')" aria-label="${t("back")}">${ICONS.back}</button>
-      <h2 class="text-[17px] font-semibold">${t("addTrusted")}</h2></div>
-    <form class="px-4 pb-8 fade-in flex flex-col gap-3" onsubmit="saveContact(event)">
-      <div><div class="label mb-1.5">Имя</div><input id="tc-name" class="input h-11 text-[15px]" required minlength="2" placeholder="Например, Айдар Ахметов" value="${esc(f.name)}" oninput="S.newTc.name=this.value"></div>
-      <div><div class="label mb-1.5">Кем приходится</div><div class="flex flex-wrap gap-1.5">${REL.map((r) => `<button type="button" class="chip ${f.relation === r ? "on" : ""}" onclick="S.newTc.relation='${r}';render()">${r}</button>`).join("")}</div></div>
-      <div><div class="label mb-1.5">Телефон (его номер в Telegram)</div><input id="tc-phone" class="input h-11 text-[15px] mono" required inputmode="tel" placeholder="+7 701 000 00 00" value="${esc(f.phone)}" oninput="S.newTc.phone=this.value"></div>
-      <div class="card p-4 mt-1"><div class="label">Что подтверждает</div>
-        <div class="py-3 border-b hair"><div class="text-[14px]">Переводы от суммы</div>
-          <div class="flex gap-1.5 mt-2">${[50000, 100000, 200000, 500000].map((v) => `<button type="button" class="chip ${f.threshold === v ? "on" : ""}" onclick="S.newTc.threshold=${v};render()">${fmtShort(v)}</button>`).join("")}</div></div>
-        ${toggle("confirm_new", "Переводы новым получателям", "Мошенники почти всегда просят перевести «на новый счёт»")}
-        ${toggle("confirm_loans", "Кредиты и займы", "Кредит по просьбе звонящего — частая схема")}
-        <div class="label mt-4">Что видит</div>
-        ${toggle("notify_all", "Все переводы в реальном времени", "Обычные платежи проходят сразу, он просто видит их")}</div>
-      <p class="text-[11.5px] faint leading-relaxed">Он примет приглашение в Telegram и подтвердит, что номер его. Ослабить правила или удалить доверенное лицо можно только с его согласия.</p>
-      <button class="btn btn-accent btn-block btn-lg" type="submit" id="tc-save">Отправить приглашение</button>
-      <div id="tc-err"></div></form>`;
+  const toggle = (k, label, hint) => `<div class="row" style="justify-content:space-between"><div><div style="font-size:14.5px">${label}</div>${hint ? `<div class="row-sub">${hint}</div>` : ""}</div>
+    <button type="button" class="switch ${f[k] ? "on" : ""}" onclick="S.newTc.${k}=!S.newTc.${k};render()" role="switch" aria-checked="${!!f[k]}" aria-label="${label}"></button></div>`;
+  return `${header(t("addTrusted"), "settings")}
+    <form class="page fade-in" onsubmit="saveContact(event)">
+      <div class="field" style="margin-top:0"><label class="label" for="tc-name">${L("Имя", "Аты-жөні")}</label><input id="tc-name" class="input" required minlength="2" placeholder="${L("Например, Айдар Ахметов", "Мысалы, Айдар Ахметов")}" value="${esc(f.name)}" oninput="S.newTc.name=this.value"></div>
+      <div class="field"><span class="label">${L("Кем приходится", "Кім болады")}</span><div class="chips">${REL.map((r) => `<button type="button" class="chip ${f.relation === r ? "on" : ""}" onclick="S.newTc.relation='${r}';render()">${relLabel(r)}</button>`).join("")}</div></div>
+      <div class="field"><label class="label" for="tc-phone">${L("Телефон (его номер в Telegram)", "Телефон (оның Telegram нөмірі)")}</label><input id="tc-phone" class="input mono" required inputmode="tel" placeholder="+7 701 000 00 00" value="${esc(f.phone)}" oninput="S.newTc.phone=this.value"></div>
+      <div class="sect"><h3>${L("Что подтверждает", "Нені растайды")}</h3></div>
+      <div class="list"><div class="row" style="display:block"><div style="font-size:14.5px">${L("Переводы от суммы", "Мына сомадан бастап аударымдар")}</div>
+          <div class="chips" style="margin-top:8px">${[50000, 100000, 200000, 500000].map((v) => `<button type="button" class="chip ${f.threshold === v ? "on" : ""}" style="${f.threshold === v ? "" : "background:var(--surface-2);box-shadow:none"}" onclick="S.newTc.threshold=${v};render()">${fmtShort(v)}</button>`).join("")}</div></div>
+        ${toggle("confirm_new", L("Переводы новым получателям", "Жаңа алушыларға аударымдар"), L("Мошенники почти всегда просят перевести «на новый счёт»", "Алаяқтар әрдайым дерлік «жаңа шотқа» аударуды сұрайды"))}
+        ${toggle("confirm_loans", L("Кредиты и займы", "Несиелер мен қарыздар"), L("Кредит по просьбе звонящего — частая схема", "Қоңырау шалушының өтінішімен несие алу — жиі кездесетін схема"))}</div>
+      <div class="sect"><h3>${L("Что видит", "Нені көреді")}</h3></div>
+      <div class="list">${toggle("notify_all", L("Все переводы в реальном времени", "Барлық аударымдар нақты уақытта"), L("Обычные платежи проходят сразу, он просто видит их", "Әдеттегі төлемдер бірден өтеді, ол тек көріп отырады"))}</div>
+      <p class="foot-note" style="text-align:left">${L("Он примет приглашение в Telegram и подтвердит, что номер его. Ослабить правила или удалить доверенное лицо можно только с его согласия.",
+        "Ол шақыруды Telegram-да қабылдап, нөмір өзінікі екенін растайды. Ережелерді жеңілдету немесе сенімді адамды жою тек оның келісімімен мүмкін.")}</p>
+      <button class="btn btn-accent btn-block btn-lg" style="margin-top:14px" type="submit" id="tc-save">${L("Отправить приглашение", "Шақыру жіберу")}</button>
+      <div id="tc-err" style="margin-top:10px"></div></form>`;
 }
 
 async function saveContact(e) {
@@ -490,9 +551,10 @@ async function saveContact(e) {
     S.newTc = null;
     S.client = await api(`/api/clients/${CLIENT_ID}`);
     go("settings");
-    toast(tc.status === "approval" ? `⏳ Нужно разрешение доверенного лица — запрос отправлен` : `✉️ Приглашение для ${esc(tc.name)} готово`, "neutral", 4500);
+    toast(tc.status === "approval" ? L("Нужно разрешение доверенного лица — запрос отправлен", "Сенімді адамның рұқсаты қажет — сұраныс жіберілді")
+      : L(`Приглашение для ${esc(tc.name)} готово`, `${esc(tc.name)} үшін шақыру дайын`), "neutral", 4500);
   } catch (err) {
-    $("#tc-err").innerHTML = `<div class="card-2 px-4 py-3 text-[13px]" style="border-color:rgba(255,92,77,.4);color:#ffb1a8">${esc(err.message)}</div>`;
+    $("#tc-err").innerHTML = note("danger", esc(err.message));
     btn.disabled = false;
   }
 }
@@ -501,6 +563,17 @@ async function cancelContact(id, btn) {
   btn.disabled = true;
   try { await api(`/api/clients/${CLIENT_ID}/contacts/${id}`, { method: "DELETE" }); S.client = await api(`/api/clients/${CLIENT_ID}`); render(); }
   catch (err) { toast(esc(err.message), "danger"); btn.disabled = false; }
+}
+
+// Bottom navigation. Loan, cash and deposit are opened from the home grid, so they keep «Главная» lit.
+const TABS = [["home", "home", "tabHome"], ["transfer", "transfer", "tabTransfers"], ["history", "history", "history"],
+  ["settings", "shield", "tabShield"], ["call", "call", "callTile"]];
+function renderTabs() {
+  const cur = { addContact: "settings", loan: "home", cash: "home", deposit: "home" }[S.screen] || S.screen;
+  $("#tabbar").innerHTML = TABS.map(([scr, icon, key]) => `<button class="tab ${cur === scr ? "on" : ""}" onclick="go('${scr}')" ${cur === scr ? 'aria-current="page"' : ""}>
+    <span class="tab-ic">${ic(icon, 23)}${scr === "call" && S.call ? '<i class="live"></i>' : ""}</span><span>${t(key)}</span></button>`).join("");
+  $("#demo-tag").innerHTML = `<img src="/static/brand/logo.svg" alt="" width="12" height="12"><b>BCC Shield</b> · ${t("demoTag")}`;
+  document.documentElement.lang = S.lang === "kk" ? "kk" : "ru";
 }
 
 function render() {
@@ -515,6 +588,7 @@ function render() {
   $("#screen").innerHTML = html;
   if (S.screen === "call") { renderScenarios(); updateCallView(); }
   if (S.screen === "transfer") bindTransferForm();
+  renderTabs();
   updatePill();
 }
 
@@ -533,8 +607,9 @@ function closeOverlay() { overlay(""); }
 function toast(text, kind = "neutral", ms = 4000) {
   const el = document.createElement("div");
   el.className = "toast";
-  el.innerHTML = `<div class="card px-4 py-3 text-[13px] shadow-2xl" style="${kind === "danger" ? "border-color:rgba(255,92,77,.4)" : ""}">${text}</div>`;
-  $("#phone").appendChild(el);
+  el.setAttribute("role", kind === "danger" ? "alert" : "status");
+  el.innerHTML = `<div class="toast-box ${kind === "danger" ? "danger" : ""}">${text}</div>`;
+  $("#main").appendChild(el);
   setTimeout(() => el.remove(), ms);
 }
 
@@ -543,39 +618,37 @@ const byPhone = () => isPhone() && !(S.call.speech_risk >= 0.5) && S.call.phone?
 
 function showMediumBanner() {
   vibrate([200, 100, 200]);
-  overlay(`<div class="absolute left-3 right-3 top-[54px] z-50 rounded-2xl p-4 shake" style="background:#2b2208;border:1px solid rgba(242,179,61,.45)" role="alert">
-    <div class="flex gap-3"><div style="color:var(--warn)"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" class="flex-none mt-px"><path d="M12 8v5M12 16.5v.5"/><path d="M10.3 3.9 2.6 17.3A2 2 0 0 0 4.3 20h15.4a2 2 0 0 0 1.7-2.7L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg></div><div>
-      <div class="text-[15px] font-semibold" style="color:var(--warn)">${t(byPhone() ? "phoneMediumTitle" : "mediumTitle")}</div>
-      ${byPhone() ? `<div class="text-[12.5px] mt-1 text-[#f3e3bd]/80">${esc(S.lang === "kk" ? S.call.phone.summary.kk : S.call.phone.summary.ru)}</div>` : ""}
-      <div class="text-[13px] mt-1 text-[#f3e3bd] leading-snug">${t(byPhone() ? "phoneMediumText" : "mediumText")}</div></div></div>
-    <div class="grid grid-cols-2 gap-2 mt-3"><button class="btn btn-danger btn-sm h-9" onclick="endCall('hangup')">${t("hangup")}</button>
-      <button class="btn btn-sm h-9" onclick="dismissAlert('medium')">${t("imSafe")}</button></div></div>`);
+  overlay(`<div class="banner shake" role="alert">
+    <div class="flex gap-3"><div style="color:#d68a0a;flex:none">${ic("alert", 26)}</div><div>
+      <div class="b-title">${t(byPhone() ? "phoneMediumTitle" : "mediumTitle")}</div>
+      ${byPhone() ? `<div style="font-size:12.5px;margin-top:3px;opacity:.85">${esc(S.lang === "kk" ? S.call.phone.summary.kk : S.call.phone.summary.ru)}</div>` : ""}
+      <div style="font-size:13.5px;margin-top:4px;line-height:1.38">${t(byPhone() ? "phoneMediumText" : "mediumText")}</div></div></div>
+    <div class="grid2" style="margin-top:12px"><button class="btn btn-danger btn-sm" onclick="endCall('hangup')">${t("hangup")}</button>
+      <button class="btn btn-sm" onclick="dismissAlert('medium')">${t("imSafe")}</button></div></div>`);
 }
 
 function showHighScreen() {
   vibrate([500, 150, 500, 150, 800]);
   const sch = S.call?.scheme_label ? (S.lang === "kk" ? S.call.scheme_label.kk : S.call.scheme_label.ru) : "";
   const tc = S.client.trusted_contact;
-  overlay(`<div class="overlay danger-screen px-6 pt-16 pb-8" role="alertdialog" aria-label="${t("highTitle")}">
-    <div class="flex justify-between items-center"><div class="w-14 h-14 rounded-full grid place-items-center ring" style="background:var(--danger)">
-      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"><path d="M12 8v5M12 16.5v.5"/><path d="M10.3 3.9 2.6 17.3A2 2 0 0 0 4.3 20h15.4a2 2 0 0 0 1.7-2.7L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg></div>
+  overlay(`<div class="overlay danger-screen" role="alertdialog" aria-label="${t("highTitle")}">
+    <div class="flex justify-between items-center"><div style="width:60px;height:60px;border-radius:99px;display:grid;place-items:center;background:rgba(255,255,255,.18)">${ic("alert", 30)}</div>
       ${langToggle()}</div>
-    <h2 class="text-[28px] leading-[1.1] font-semibold mt-6 text-white">${t(byPhone() ? "phoneHighTitle" : "highTitle")}</h2>
-    <div class="mt-2 text-[13px] text-white/70">${t("risk")}: <b class="num text-white">${pct(S.call?.risk || 0)}</b>${byPhone() ? ` · ${esc(S.lang === "kk" ? S.call.phone.summary.kk : S.call.phone.summary.ru)}` : sch ? ` · ${t("scheme")}: ${esc(sch)}` : ""}</div>
-    <ul class="mt-6 flex flex-col gap-3 text-[14.5px] text-white/90 leading-snug">
-      <li class="flex gap-2.5"><span class="w-1.5 h-1.5 rounded-full bg-white/70 mt-2.5 flex-none"></span><span>${t("highL1")}</span></li>
-      <li class="flex gap-2.5"><span class="w-1.5 h-1.5 rounded-full bg-white/70 mt-2.5 flex-none"></span><span>${t("highL2")}</span></li>
-      <li class="flex gap-2.5"><span class="w-1.5 h-1.5 rounded-full bg-white/70 mt-2.5 flex-none"></span><span>${t("highL3")} ${esc(tc?.name || "")}${tc ? ` (${esc(tc.relation)})` : ""}.</span></li></ul>
-    <div id="bank-check" class="mt-4"></div>
-    <div class="mt-auto flex flex-col gap-2">
-      <button class="btn btn-lg btn-block" style="background:#fff;color:#7a1109;border:0;font-weight:600" onclick="endCall('hangup')">${t("hangup")}</button>
-      <button class="btn btn-block" style="background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.2)" onclick="checkBank('#bank-check')">${t("checkBank")}</button>
-      <button class="text-[13px] text-white/60 mt-1" onclick="dismissAlert('high')">${t("close")}</button></div></div>`);
+    <h2 class="h-title" style="font-size:29px;line-height:1.1;margin-top:22px">${t(byPhone() ? "phoneHighTitle" : "highTitle")}</h2>
+    <div style="font-size:13.5px;opacity:.88;margin-top:8px">${t("risk")}: <b class="num">${pct(S.call?.risk || 0)}</b>${byPhone() ? ` · ${esc(S.lang === "kk" ? S.call.phone.summary.kk : S.call.phone.summary.ru)}` : sch ? ` · ${t("scheme")}: ${esc(sch)}` : ""}</div>
+    <ul class="bullets" style="margin-top:22px;font-size:15px">
+      <li><span>${t("highL1")}</span></li><li><span>${t("highL2")}</span></li>
+      <li><span>${t("highL3")} ${esc(tc?.name || "")}${tc ? ` (${esc(relLabel(tc.relation))})` : ""}.</span></li></ul>
+    <div id="bank-check" style="margin-top:14px"></div>
+    <div class="mt-auto flex flex-col gap-2" style="padding-top:20px">
+      <button class="btn btn-lg btn-block on-white" onclick="endCall('hangup')">${t("hangup")}</button>
+      <button class="btn btn-block on-red" onclick="checkBank('#bank-check')">${t("checkBank")}</button>
+      <button style="font-size:13.5px;opacity:.78;padding:8px" onclick="dismissAlert('high')">${t("close")}</button></div></div>`);
 }
 
 async function checkBank(sel) {
   const r = await api(`/api/clients/${CLIENT_ID}/bank-call-check`);
-  $(sel).innerHTML = `<div class="rounded-xl px-3 py-3 text-[14px] font-medium fade-in" style="background:rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.15)">${esc(S.lang === "kk" ? r.kk : r.ru)}</div>`;
+  $(sel).innerHTML = `<div class="bank-answer fade-in">${esc(S.lang === "kk" ? r.kk : r.ru)}</div>`;
 }
 
 function dismissAlert(level) {
@@ -585,16 +658,16 @@ function dismissAlert(level) {
 
 function showQuestions(assessment, body) {
   S.answers = { on_call: null, safe_account: null, impersonation: null };
-  const q = (k, label) => `<div class="flex items-center justify-between gap-3 py-3 border-b hair"><span class="text-[14px] leading-snug">${label}</span>
+  const q = (k, label) => `<div class="q-row"><span>${label}</span>
     <span class="yn" data-k="${k}"><button onclick="answer('${k}',true,this)">${t("yes")}</button><button onclick="answer('${k}',false,this)">${t("no")}</button></span></div>`;
   overlay(`<div class="scrim" onclick="closeOverlay()"></div><div class="sheet" role="dialog">
-    <div class="w-10 h-1 rounded bg-white/20 mx-auto -mt-2 mb-4"></div>
-    <div class="flex items-center gap-2">${levelPill("medium", assessment.score)}</div>
-    <h3 class="text-[19px] font-semibold mt-3">${t("qTitle")}</h3>
-    <p class="text-[13px] muted mt-1">${t("qText")}</p>
-    <div class="mt-2">${q("on_call", t("q1"))}${q("safe_account", t(body.kind === "cash" ? "q2cash" : "q2"))}${q("impersonation", t("q3"))}</div>
-    <button class="btn btn-block mt-4" onclick="checkBank('#q-bank')">${t("checkBank")}</button><div id="q-bank" class="mt-2"></div>
-    <div class="grid grid-cols-2 gap-2 mt-3"><button class="btn" onclick="closeOverlay()">${t("cancel")}</button>
+    <div class="grabber"></div>
+    <span class="pill medium">${t("mediumRisk")} · ${Math.round(assessment.score)}</span>
+    <h3 class="sheet-title" style="margin-top:10px">${t("qTitle")}</h3>
+    <p class="h-text" style="margin-top:4px;font-size:13.5px">${t("qText")}</p>
+    <div style="margin-top:6px">${q("on_call", t("q1"))}${q("safe_account", t(body.kind === "cash" ? "q2cash" : "q2"))}${q("impersonation", t("q3"))}</div>
+    <button class="btn btn-pale btn-block" style="margin-top:14px" onclick="checkBank('#q-bank')">${t("checkBank")}</button><div id="q-bank" style="margin-top:8px"></div>
+    <div class="grid2" style="margin-top:10px"><button class="btn" onclick="closeOverlay()">${t("cancel")}</button>
       <button class="btn btn-accent" onclick='submitTransfer(${JSON.stringify(body).replace(/'/g, "&#39;")}, true)'>${t("continue")}</button></div></div>`);
 }
 
@@ -607,20 +680,21 @@ function answer(k, v, btn) {
 
 function showPaused(tx) {
   S.pending = tx;
-  const tc = S.client.trusted_contact;
   const toRelative = tx.status === "pending_relative";
   const op = tx.kind && tx.kind !== "transfer";
-  overlay(`<div class="overlay px-6 pt-16 pb-8" style="background:#0d0d0c" role="dialog">
-    <div class="w-14 h-14 rounded-2xl grid place-items-center" style="background:var(--warn-dim);color:var(--warn)">
-      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 3h12M6 21h12M7 3c0 5 5 6 5 9s-5 4-5 9M17 3c0 5-5 6-5 9s5 4 5 9"/></svg></div>
-    <h2 class="text-[23px] leading-tight font-semibold mt-5">${t(op ? "opPausedTitle" : "pausedTitle")}</h2>
-    ${toRelative ? `<p class="text-[14px] muted mt-2">${t("pausedSent")} <span class="text-[color:var(--text)]">${esc(contactNames())}</span>.</p>` : ""}
-    <div class="card p-4 mt-5"><div class="flex justify-between text-[13px]"><span class="muted">${t("amount")}</span><span class="num font-semibold">${fmt(tx.amount)}</span></div>
-      <div class="flex justify-between text-[13px] mt-2"><span class="muted">→</span><span>${tx.kind && tx.kind !== "transfer" ? esc(tx.title) : `${esc(tx.to.bank)} ${esc(tx.to.card)}`}</span></div>
-      <div class="flex justify-between text-[13px] mt-2"><span class="muted">${t(op ? "opPausedCooling" : "pausedCooling")}</span><span class="num mono" id="cd">—</span></div></div>
-    <div class="label mt-5 mb-2">${t("whyPaused")}</div>
-    <ul class="flex flex-col gap-1.5 text-[13px]">${tx.reasons.slice(0, 5).map((r) => `<li class="flex gap-2"><span style="color:var(--danger)">•</span><span>${esc(reasonText(r))}</span></li>`).join("")}</ul>
-    <div class="mt-auto pt-6"><button class="btn btn-block btn-lg" onclick="closePaused()">${t("toHome")}</button></div></div>`);
+  // BCC Fraud DNA: when the operation does not look like the client (new device, unusual hour, amount), say so first
+  const dna = (tx.reasons || []).find((r) => r.code === "dna" && r.points > 0);
+  overlay(`<div class="overlay" role="dialog">
+    <div class="hero-ic warn">${ic("hourglass", 34)}</div>
+    <h2 class="h-title">${t(op ? "opPausedTitle" : "pausedTitle")}</h2>
+    ${toRelative ? `<p class="h-text">${t("pausedSent")} <b style="color:var(--text)">${esc(contactNames())}</b>.</p>` : ""}
+    <div class="card kv" style="margin-top:18px;padding:4px 16px"><div><span>${t("amount")}</span><b class="num">${fmt(tx.amount)}</b></div>
+      <div><span>${op ? t("operation") : t("recipient")}</span><b>${op ? esc(tx.title) : `${esc(tx.to.bank)} ${esc(tx.to.card)}`}</b></div>
+      <div><span>${t(op ? "opPausedCooling" : "pausedCooling")}</span><b class="num mono" id="cd">—</b></div></div>
+    ${dna ? note("warn", `<b>${t("notLikeYou")}</b><br>${esc(reasonText(dna))}`, "info", 'style="margin:14px 0 0"') : ""}
+    <div class="label" style="margin:18px 2px 8px">${t("whyPaused")}</div>
+    <ul class="bullets">${tx.reasons.filter((r) => r !== dna).slice(0, 5).map((r) => `<li><span>${esc(reasonText(r))}</span></li>`).join("")}</ul>
+    <div class="mt-auto" style="padding-top:20px"><button class="btn btn-block btn-lg" onclick="closePaused()">${t("toHome")}</button></div></div>`);
   tickCountdown();
 }
 
@@ -641,15 +715,13 @@ function showDone(tx) {
 }
 
 function showResult(kind, title, text, amount) {
-  const colors = { ok: ["var(--accent-dim)", "var(--accent)"], safe: ["var(--accent-dim)", "var(--accent)"], bad: ["var(--danger-dim)", "var(--danger)"] }[kind];
-  const icon = kind === "bad" ? `<path d="M6 6l12 12M18 6 6 18"/>` : kind === "safe" ? `<path d="M12 3 5 5.7v5.7c0 4.3 2.9 8 7 9.6 4.1-1.6 7-5.3 7-9.6V5.7L12 3Z"/><path d="m9 12 2 2 4-4"/>` : `<path d="m5 12 5 5 9-10"/>`;
-  overlay(`<div class="overlay px-6 pt-24 pb-8 items-center text-center" style="background:#0d0d0c">
-    <div class="w-20 h-20 rounded-full grid place-items-center" style="background:${colors[0]};color:${colors[1]}">
-      <svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${icon}</svg></div>
-    <h2 class="text-[24px] font-semibold mt-6">${title}</h2>
-    ${amount ? `<div class="num text-[30px] font-semibold mt-2">${fmt(amount)}</div>` : ""}
-    <p class="text-[14px] muted mt-3 max-w-[290px]">${text}</p>
-    <button class="btn btn-pale btn-lg btn-block mt-auto" onclick="closePaused()">${t("toHome")}</button></div>`);
+  const icon = kind === "bad" ? "cross" : kind === "safe" ? "shieldCheck" : "check";
+  overlay(`<div class="overlay result">
+    <div class="hero-ic round ${kind === "bad" ? "bad" : "ok"}">${ic(icon, 42)}</div>
+    <h2 class="h-title">${title}</h2>
+    ${amount ? `<div class="big-sum num" style="margin-top:8px">${fmt(amount)}</div>` : ""}
+    <p class="h-text" style="max-width:300px">${text}</p>
+    <div class="mt-auto w-full" style="padding-top:20px"><button class="btn btn-accent btn-lg btn-block" onclick="closePaused()">${t("toHome")}</button></div></div>`);
 }
 
 // ---------- actions ----------------------------------------------------------------------------------
@@ -681,14 +753,12 @@ function bindTransferForm() {
 function recipBadge() {
   const d = S.recipCheck;
   if (!d) return "";
-  const [bg, fg] = RECIP_COLOR[d.level] || RECIP_COLOR.unknown;
+  const [kind, icon] = RECIP_KIND[d.level] || RECIP_KIND.unknown;
   const label = (RECIP_LABEL[S.lang] || RECIP_LABEL.ru)[d.level];
   const score = d.score != null ? ` · ${t("risk")} ${d.score}/100` : "";
-  const ext = d.known && d.external ? (S.lang === "kk" ? " · басқа банк картасы, дерек толық емес" : " · карта другого банка, данные неполные") : "";
+  const ext = d.known && d.external ? L(" · карта другого банка, данные неполные", " · басқа банк картасы, дерек толық емес") : "";
   const reason = (S.lang === "kk" ? d.kk : d.ru) || d.ru;
-  return `<div class="mt-3 px-3 py-2.5 rounded-xl text-[12.5px] flex gap-2 items-start" style="background:${bg};color:${fg}" role="status">
-    <span class="mt-px flex-none">${d.level === "safe" ? "🛡️" : d.level === "unknown" ? "•" : "⚠️"}</span>
-    <div><div class="font-semibold">${esc(label)}${score}</div><div class="opacity-80 mt-0.5 leading-snug">${esc(reason)}${ext}</div></div></div>`;
+  return note(kind, `<b>${esc(label)}${score}</b><br><span style="opacity:.9">${esc(reason)}${ext}</span>`, icon, 'role="status" style="margin:10px 0 0"');
 }
 
 let recipTimer;
@@ -710,11 +780,11 @@ function checkRecipient() {
 
 function tpl(kind) {
   const f = S.form;
-  if (kind === "scam") Object.assign(f, { mode: "card", bank: "Kaspi", card: "4400 4301 2233 4417", amount: "2 000 000", pasted: true });
-  if (kind === "dtp") Object.assign(f, { mode: "card", bank: "Halyk", card: "4405 6200 9876 5521", amount: "800 000", pasted: true });
+  if (kind === "scam") Object.assign(f, { mode: "card", bank: "Kaspi", card: "•••• •••• •••• 4417", amount: "2 000 000", pasted: true });
+  if (kind === "dtp") Object.assign(f, { mode: "card", bank: "Halyk", card: "•••• •••• •••• 5521", amount: "800 000", pasted: true });
   if (kind === "son") Object.assign(f, { mode: "phone", bank: "BCC", phone: "+7 701 555 12 02", amount: "40 000", pasted: false });
-  if (kind === "medium") Object.assign(f, { mode: "card", bank: "Halyk", card: "4405 6200 1111 7788", amount: "250 000", pasted: true });
-  if (kind === "takeover") Object.assign(f, { mode: "card", bank: "Kaspi", card: "5500 1234 9999 0001", amount: "850 000", pasted: true });
+  if (kind === "medium") Object.assign(f, { mode: "card", bank: "Halyk", card: "•••• •••• •••• 7788", amount: "250 000", pasted: true });
+  if (kind === "takeover") Object.assign(f, { mode: "card", bank: "Kaspi", card: "•••• •••• •••• 0001", amount: "850 000", pasted: true });
   f.openedAt = Date.now() - (kind === "son" ? 25000 : 3000);
   render();
   checkRecipient();
@@ -731,7 +801,7 @@ async function submitTransfer(prev, answered = false) {
       ...(f.mode === "card" ? { card: f.card } : { phone: f.phone }),
       behavior: { pasted: f.pasted, fill_seconds: Math.round((Date.now() - f.openedAt) / 1000) },
     };
-    if (!body.amount) return toast("Введите сумму");
+    if (!body.amount) return toast(t("enterAmount"));
   } else if (answered) {
     body = { ...body, answers: Object.fromEntries(Object.entries(S.answers || {}).map(([k, v]) => [k, !!v])) };
   }
@@ -761,7 +831,7 @@ async function takeLoan(btn) {
     const loan = await api(`/api/clients/${CLIENT_ID}/loans`, { body: { amount: S.loanAmount } });
     const why = (loan.reasons || []).map((r) => `• ${esc(reasonText(r))}`).join("<br>");
     if (loan.status === "decoy") showResult("ok", t("loanDone"), t("loanNote"), S.loanAmount);
-    else if (loan.status === "pending_relative") showResult("safe", t("loanSent"), `${esc(contactNames())}. Деньги поступят после одобрения.${why ? "<br><br>" + why : ""}`, S.loanAmount);
+    else if (loan.status === "pending_relative") showResult("safe", t("loanSent"), `${esc(contactNames())}. ${L("Деньги поступят после одобрения.", "Ақша мақұлданғаннан кейін түседі.")}${why ? "<br><br>" + why : ""}`, S.loanAmount);
     else if (loan.status === "cooling") showResult("safe", t("loanCooling"), `${t("loanCoolingText")}${why ? "<br><br>" + why : ""}`, S.loanAmount);
     else showResult("ok", t("loanDone"), t("loanNote"), S.loanAmount);
   } catch (e) { toast(esc(e.message), "danger"); }
@@ -818,7 +888,7 @@ async function sendPhrase(e) {
 async function runScenario(name) {
   if (!S.call) return;
   await api(`/api/calls/${S.call.id}/scenario`, { body: { name } });
-  toast("▶ " + esc(S.scenarios.find((s) => s.id === name)?.title || name), "neutral", 2500);
+  toast(esc(S.scenarios.find((s) => s.id === name)?.title || name), "neutral", 2500);
 }
 
 async function endCall(outcome) {
@@ -827,7 +897,7 @@ async function endCall(outcome) {
   S.call = null;
   S.speakerOpen = false;
   closeOverlay();
-  if (outcome === "hangup") toast("Звонок завершён. Если нужно — позвоните в банк по номеру на карте.", "neutral", 5000);
+  if (outcome === "hangup") toast(L("Звонок завершён. Если нужно — позвоните в банк по номеру на карте.", "Қоңырау аяқталды. Қажет болса — картадағы нөмір бойынша банкке қоңырау шалыңыз."), "neutral", 5000);
   render();
 }
 
@@ -837,16 +907,16 @@ async function toggleShield() {
     return;
   }
   const r = await api(`/api/clients/${CLIENT_ID}/shield`, { body: { enabled: false } });
-  $("#shield-msg").innerHTML = `<div class="card-2 px-4 py-3 text-[13px] fade-in" style="border-color:rgba(242,179,61,.35)">⏳ ${esc(r.message)}</div>`;
+  $("#shield-msg").innerHTML = note("warn", esc(r.message), "hourglass", 'style="margin:0"');
 }
 
 // ---------- microphone: ~5s standalone webm chunks ---------------------------------------------------
 async function toggleMic() {
   if (S.mic.on) return stopMic();
-  if (!S.cfg.stt_enabled) return toast("Распознавание речи недоступно: не задан OPENAI_API_KEY. Используйте ручной ввод или сценарии.", "danger", 5000);
+  if (!S.cfg.stt_enabled) return toast(L("Распознавание речи недоступно: не задан OPENAI_API_KEY. Используйте ручной ввод или сценарии.", "Сөйлеуді тану қолжетімсіз: OPENAI_API_KEY берілмеген. Қолмен енгізуді немесе сценарийлерді қолданыңыз."), "danger", 5000);
   try {
     S.mic.stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-  } catch (e) { return toast("Нет доступа к микрофону: " + esc(e.message), "danger"); }
+  } catch (e) { return toast(L("Нет доступа к микрофону: ", "Микрофонға қол жеткізу жоқ: ") + esc(e.message), "danger"); }
   S.mic.on = true;
   updateCallView();
   recordChunk();
@@ -913,13 +983,14 @@ function onEvent(type, d) {
     }
     if (S.screen === "call") { if (d.fragment && $("#gauge")) updateCallView(); else render(); } else if (S.screen === "home") render();
     updatePill();
+    renderTabs();
     const dis = S.dismissed[c.id] || {};
     if (armed()) return;  // the scammer is looking: no alarms on this screen
     if (d.level === "high" && !dis.high && !S.pending) showHighScreen();
     else if (d.level === "medium" && !dis.medium && !$("#overlay").innerHTML) showMediumBanner();
     return;
   }
-  if (type === "call_ended" && S.call && d.call_id === S.call.id) { S.call = null; stopMic(); if (S.screen === "call" || S.screen === "home") render(); return; }
+  if (type === "call_ended" && S.call && d.call_id === S.call.id) { S.call = null; stopMic(); if (S.screen === "call" || S.screen === "home") render(); else { renderTabs(); updatePill(); } return; }
   if (type === "transfer" && (d.from.client_id === CLIENT_ID)) {
     refreshTransfers();
     if (S.pending && d.id === S.pending.id && d.status !== S.pending.status) {
@@ -935,12 +1006,14 @@ function onEvent(type, d) {
   if (type === "decoy_reveal" && d.client_id === CLIENT_ID) { refreshTransfers(); setTimeout(() => showDecoyTruth(d), 300); return; }
   if (type === "client_warning" && d.client_id === CLIENT_ID) toast(esc(S.lang === "kk" ? d.kk : d.ru), "danger", 9000);
   if (type === "loan" && d.client_id === CLIENT_ID && d.decided_by) {
-    toast(d.status === "approved" ? `✅ Кредит ${fmt(d.amount)} зачислен${d.decided_by === "cooling_expired" ? " после охлаждения" : ""}` : `❌ Кредит ${fmt(d.amount)} отклонён доверенным лицом`, d.status === "approved" ? "neutral" : "danger", 6000);
+    toast(d.status === "approved"
+      ? L(`Кредит ${fmt(d.amount)} зачислен${d.decided_by === "cooling_expired" ? " после охлаждения" : ""}`, `${fmt(d.amount)} несие есептелді${d.decided_by === "cooling_expired" ? " (суытудан кейін)" : ""}`)
+      : L(`Кредит ${fmt(d.amount)} отклонён доверенным лицом`, `${fmt(d.amount)} несиені сенімді адам қабылдамады`), d.status === "approved" ? "neutral" : "danger", 6000);
   }
 }
 
 async function init() {
-  startSand(document.getElementById("sand"), { density: 0.8, alpha: 0.75 });
+  if (!PHONE_MODE) startSand(document.getElementById("sand"), { density: 0.8, alpha: 0.75 });
   setInterval(() => ($("#clock").textContent = new Date().toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })), 1000);
   const [cfg, client, transfers, scenarios, calls] = await Promise.all([api("/api/config"), api(`/api/clients/${CLIENT_ID}`),
     api(`/api/clients/${CLIENT_ID}/transfers`), api("/api/scenarios"), api("/api/calls/active")]);
@@ -948,6 +1021,6 @@ async function init() {
   const mine = calls.find((c) => c.client_id === CLIENT_ID);
   if (mine) { setCall(mine); S.dismissed[mine.call_id] = { medium: true, high: true }; }
   render();
-  connectWS(onEvent, (ok) => ($("#ws-dot").style.background = ok ? "var(--accent)" : "var(--danger)"));
+  connectWS(onEvent, (ok) => ($("#ws-dot").style.background = ok ? "#0d9f6e" : "#d8343a"));
 }
 init();
