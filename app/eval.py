@@ -67,7 +67,8 @@ def evaluate_money_trail() -> dict:
     # the scenario rule each demo client is meant to exercise (for the per-scenario column)
     own_rule = {"classic_drop": "classic_drop", "smurfing": "smurfing", "turnover_vs_income": "turnover_vs_income",
                 "organizer": "organizer", "dormant_awakened": "dormant_awakened", "rented_card": "rented_card",
-                "senders_are_victims": "senders_are_victims", "loan_then_forward": "loan_then_forward"}
+                "senders_are_victims": "senders_are_victims", "loan_then_forward": "loan_then_forward",
+                "linked_to_caught": "linked_to_caught", "circular": "circular", "generic_purposes": "generic_purposes"}
     info = seed()
     rows = []
     with SessionLocal() as db:
@@ -87,6 +88,8 @@ def evaluate_money_trail() -> dict:
         "recall": round(tp / len(drops), 3) if drops else 0.0,
         "precision": round(tp / (tp + fp), 3) if tp + fp else 1.0,
         "legit_high": sum(1 for r in legit if r["level"] == "high"),
+        "legit_above_low": sum(1 for r in legit if r["level"] != "low"),
+        "drops_high": sum(1 for r in drops if r["level"] == "high"),
         "legit_total": len(legit), "drops_total": len(drops), "detected": tp,
     }
 
@@ -109,12 +112,14 @@ def main():
     mt = evaluate_money_trail()
     print("\n== Fraud DNA · Денежный след (по демо-клиентам) ==")
     print(f"{'тип':<6} {'сценарий':<20} {'индекс':>6} {'уровень':<7} {'своё правило':<12} клиент")
+    # «СХЕМА» = the account is used in a scheme (drop, transit, organiser, or a victim's «встречный кредит»)
     for r in sorted(mt["rows"], key=lambda x: (x["legit"], -x["index"])):
         own = "—" if r["own_rule_fired"] is None else ("да" if r["own_rule_fired"] else "НЕТ")
-        print(f"{'ЛЕГАЛ' if r['legit'] else 'ДРОП':<6} {r['scenario']:<20} {r['index']:>6} {r['level']:<7} {own:<12} {r['name']}")
+        print(f"{'ЛЕГАЛ' if r['legit'] else 'СХЕМА':<6} {r['scenario']:<20} {r['index']:>6} {r['level']:<7} {own:<12} {r['name']}")
     print()
     print(f"Денежный след: распознано дропов {mt['detected']}/{mt['drops_total']} (recall {mt['recall']:.0%}), "
-          f"precision {mt['precision']:.0%}, легальных в «высоком»: {mt['legit_high']}/{mt['legit_total']}")
+          f"из них high: {mt['drops_high']}, precision {mt['precision']:.0%}, "
+          f"легальных выше low: {mt['legit_above_low']}/{mt['legit_total']}")
 
 
 if __name__ == "__main__":

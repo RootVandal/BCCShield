@@ -392,6 +392,49 @@ def add_money_trail_clients(g, db, rng, persons, merchants, employers, pension, 
         g.t(acc, rng.choice(merchants), rng.uniform(40_000, 120_000), (now - timedelta(days=d)).replace(hour=12), kind="supplier")
     out.append({"client_id": c.id, "name": c.name, "scenario": "legit_marketplace", "gt_drop": False})
 
+    # --- three more drop scenarios. Added after the controls on purpose: the generator is seeded, so new random
+    # draws placed earlier would silently reshuffle every client above. -----------------------------------------
+
+    # 9 — linked to caught cards: second-line drop, receives from a card clients already complained about
+    caught = next((a for a in db.query(Account).all() if (a.flags or {}).get("complaints")), None)
+    c, acc = mk("Тимур Ахметов", 27, 20_000, flags=dict(GT), age_days=20)
+    if caught:
+        fed = sorted((t for t in g.transfers if t.to_account_id == caught.id), key=lambda t: t.created_at)[-3:]
+        for src in fed:  # a slice of each victim sum is forwarded here minutes after it lands on the caught card
+            amt = src.amount * rng.uniform(0.25, 0.35)
+            w = src.created_at + timedelta(minutes=rng.uniform(3, 8))
+            g.t(caught, acc, amt, w, kind="drop")
+            g.t(acc, cash, amt * 0.95, w + timedelta(minutes=rng.uniform(4, 15)), kind="cashout")
+    out.append({"client_id": c.id, "name": c.name, "scenario": "linked_to_caught", "gt_drop": True})
+
+    # 10 — circular transfers: victim money is run back and forth inside a small group to blur the trail
+    c, acc = mk("Ержан Касымов", 29, 35_000, flags=dict(GT), age_days=22)
+    ring = [g.account(g.person_name(), age_days=rng.randint(6, 25), flags=dict(GT)) for _ in range(2)]
+    db.flush()
+    for i in range(3):
+        w = recent(2 + i * 0.5, hour=11 + i)
+        amt = rng.uniform(400_000, 600_000)
+        g.t(stranger(), acc, amt, w, kind="in")
+        a, b = ring if i % 2 == 0 else ring[::-1]
+        step = lambda k: w + timedelta(minutes=5 * k + rng.uniform(1, 3))
+        g.t(acc, a, amt * 0.98, step(1), kind="layering")
+        g.t(a, b, amt * 0.97, step(2), kind="layering")
+        g.t(b, acc, amt * 0.96, step(3), kind="layering")
+        g.t(acc, b, amt * 0.95, step(4), kind="layering")
+        g.t(b, a, amt * 0.94, step(5), kind="layering")
+        g.t(a, acc, amt * 0.93, step(6), kind="layering")
+        g.t(acc, cash, amt * 0.92, step(7), kind="cashout")
+    out.append({"client_id": c.id, "name": c.name, "scenario": "circular", "gt_drop": True})
+
+    # 11 — template purposes: seven unrelated people each send the same sum with the same «возврат долга»;
+    # the money sits for hours (not a fast transit), so the purpose pattern is what gives the account away
+    c, acc = mk("Айдос Жумабек", 23, 25_000, flags=dict(GT), age_days=25)
+    for i in range(7):
+        w = recent(1 + i * 0.3, hour=10 + i)
+        g.t(stranger(), acc, 200_000, w, kind="in", purpose="возврат долга")
+        g.t(acc, cash, 190_000, w + timedelta(hours=rng.uniform(5, 9)), kind="cashout")
+    out.append({"client_id": c.id, "name": c.name, "scenario": "generic_purposes", "gt_drop": True})
+
     MONEY_TRAIL_DEMO.clear()
     MONEY_TRAIL_DEMO.extend(out)
     return out

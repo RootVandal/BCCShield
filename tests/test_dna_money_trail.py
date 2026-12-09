@@ -26,9 +26,9 @@ def _mt(db, cid):
 
 # ---- one test per drop scenario: the signature rule fires -------------------------------------------
 @pytest.mark.parametrize("scenario,min_index", [
-    ("classic_drop", MEDIUM), ("smurfing", MEDIUM), ("turnover_vs_income", MEDIUM), ("organizer", 70),
+    ("classic_drop", 75), ("smurfing", MEDIUM), ("turnover_vs_income", MEDIUM), ("organizer", 70),
     ("dormant_awakened", MEDIUM), ("rented_card", MEDIUM), ("senders_are_victims", MEDIUM),
-    ("loan_then_forward", 1),
+    ("loan_then_forward", MEDIUM), ("linked_to_caught", MEDIUM), ("circular", MEDIUM), ("generic_purposes", MEDIUM),
 ])
 def test_drop_scenario_fires_its_rule(world, scenario, min_index):
     db, by = world
@@ -50,11 +50,45 @@ def test_legit_client_low_with_mitigation(world, scenario, mitigation):
     assert mitigation in {m["code"] for m in mt["mitigations"]}, (scenario, mt["mitigations"])
 
 
-def test_no_legit_client_is_high(world):
+def test_no_legit_client_is_above_low(world):
     db, by = world
     for scenario, cid in by.items():
         if scenario.startswith("legit"):
-            assert _mt(db, cid)["level"] != "high", scenario
+            assert _mt(db, cid)["level"] == "low", scenario
+
+
+def test_ordinary_demo_clients_stay_low(world):
+    """Saule, Aidar and the other everyday clients (no gt_drop flag) must not be pushed up by the drop rules."""
+    db, by = world
+    from app.models import Account
+    scenario_ids = set(by.values())
+    for c in db.query(Client).all():
+        acc = db.query(Account).filter_by(client_id=c.id).first()
+        if c.id in scenario_ids or (acc.flags or {}).get("gt_drop"):
+            continue
+        assert _mt(db, c.id)["level"] == "low", (c.name, _mt(db, c.id)["index"])
+
+
+def test_classic_drop_explains_speed_and_senders(world):
+    db, by = world
+    mt = _mt(db, by["classic_drop"])
+    codes = {r["code"] for r in mt["reasons"]}
+    assert {"classic_drop", "fast_cashout"} <= codes
+    assert mt["level"] == "high"
+
+
+def test_circular_is_not_mistaken_for_family_or_organizer(world):
+    db, by = world
+    mt = _mt(db, by["circular"])
+    assert "m_family" not in {m["code"] for m in mt["mitigations"]}
+    assert "organizer" not in {r["code"] for r in mt["reasons"]}
+
+
+def test_family_transfers_are_recognised(world):
+    """Aidar and Saule send money to each other: that is a mitigation, not a list of strangers."""
+    db, by = world
+    aidar = db.query(Client).filter_by(name="Айдар Ахметов").first()
+    assert "m_family" in {m["code"] for m in _mt(db, aidar.id)["mitigations"]}
 
 
 # ---- role combinations (pure function) --------------------------------------------------------------
