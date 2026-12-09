@@ -22,7 +22,7 @@ from app.graph import scoring
 from app.graph import service as graph_service
 from app.graph.generator import SIGNAL_CARD
 from app.models import Account, CallSession, Client, Loan, Transfer, TrustedContact
-from app.risk.engine import find_or_create_recipient
+from app.risk.engine import find_or_create_recipient, resolve_recipient
 from app.schemas import (AnswerIn, DnaFeedbackIn, OperationIn, SessionIn, TelecomSignalIn, CallStartIn, CallTextIn, ClientIn, ContactIn, DecisionIn, LanguageIn, LoanIn,
                          PhoneCallIn, RemoteAppIn, RulesIn, ScenarioIn, ShieldIn, SignalIn, SimulateSignalIn, TransferIn)
 from app.dna import profile as dna_profile
@@ -517,6 +517,18 @@ def client_dna(client_id: int, db: Session = Depends(get_db)):
     card = dna_scoring.fraud_dna(db, c, last_transfer=last)
     return {**card, "last_transfer": service.serialize_transfer(db, last) if last else None,
             "device_id": c.device_id, "session_hour": c.session_hour}
+
+
+@app.get("/api/recipient-dna")
+def recipient_dna(bank: str = "BCC", card: str | None = None, phone: str | None = None, db: Session = Depends(get_db)):
+    """Fraud DNA safety rating of a transfer destination, shown to the sender on the transfer screen as they enter
+    the recipient. Read-only: it never creates the account. A protective signal about the account, not a dump of
+    the owner's data; for a card of another bank the data is partial and labelled so."""
+    try:
+        acc = resolve_recipient(db, bank, card, phone)
+    except Exception:
+        acc = None
+    return dna_scoring.recipient_rating(db, acc)
 
 
 @app.get("/api/dna/ranking")

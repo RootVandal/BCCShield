@@ -72,3 +72,40 @@ def fraud_dna(db: Session, client: Client, *, last_transfer: Transfer | None = N
 
 def account_of(db: Session, client_id: int) -> Account | None:
     return db.query(Account).filter_by(client_id=client_id).first()
+
+
+def recipient_rating(db: Session, acc: Account | None) -> dict:
+    """Safety rating of a transfer destination, shown to the sender before sending. For a BCC client it uses the
+    money-trail index; for a known external card, the drop-graph risk. It is a protective signal about the ACCOUNT
+    (level + risk number + short reason), not a dump of someone's private transactions.
+
+    level: safe (< 40) / caution (40–69) / danger (>= 70 or flagged) / unknown (never seen before).
+    """
+    if acc is None:
+        return {"known": False, "level": "unknown", "score": None, "is_client": False,
+                "ru": "Счёт ещё не встречался банку — проверить нечего", "kk": "Шот банкке әлі кездеспеген"}
+    fl = acc.flags or {}
+    if acc.client_id:
+        mt = money_trail.assess(db, db.get(Client, acc.client_id))
+        score, role_code = mt["index"], (mt.get("role_hint") or "")
+        reasons = [r["ru"] for r in mt["reasons"][:1]]
+    else:
+        score = round(acc.risk_score)
+        role_code = ""
+        reasons = (acc.features or {}).get("reasons", [])[:1]
+    hard = fl.get("antifraud") or fl.get("frozen") or fl.get("confirmed_drop")
+    level = "danger" if hard or score >= 70 else "caution" if score >= 40 else "safe"
+    if fl.get("antifraud"):
+        ru = kk = "Счёт в базе Национального Антифрод-центра — не переводите"
+        kk = "Шот Ұлттық Антифрод-орталығының базасында — аудармаңыз"
+    elif fl.get("confirmed_drop"):
+        ru, kk = "Переводы на этот счёт уже отклоняла семья другого клиента", "Бұл шотқа аударымды басқа клиенттің отбасы қабылдамаған"
+    elif level == "danger":
+        ru, kk = "Высокий риск: счёт используется как дроп/транзит", "Жоғары қауіп: шот дроп/транзит ретінде қолданылады"
+    elif level == "caution":
+        ru, kk = (reasons[0] if reasons else "Банк проверяет этот счёт"), "Банк бұл шотты тексеруде"
+    else:
+        ru, kk = "Обычный получатель — ничего подозрительного", "Әдеттегі алушы — күдікті ештеңе жоқ"
+    return {"known": True, "level": level, "score": score, "is_client": bool(acc.client_id),
+            "external": bool(acc.is_external), "bank": acc.bank, "card": acc.card_mask, "role": role_code,
+            "ru": ru, "kk": kk}

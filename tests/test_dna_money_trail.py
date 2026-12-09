@@ -87,6 +87,20 @@ def test_ai_is_optional_without_key(world):
     assert asyncio.run(llm.analyze(card)) is None  # conftest clears OPENAI_API_KEY
 
 
+# ---- recipient rating shown to the sender -----------------------------------------------------------
+def test_recipient_rating_levels():
+    from fastapi.testclient import TestClient
+    from app.main import app
+    with TestClient(app) as c:
+        c.post("/api/demo/reset", headers={"X-Admin-Key": "test-admin-key"})
+        scam = c.get("/api/recipient-dna", params={"bank": "Kaspi", "card": "4400430122334417"}).json()
+        assert scam["level"] == "danger" and scam["score"] >= 70
+        son = c.get("/api/recipient-dna", params={"bank": "BCC", "phone": "+77015551202"}).json()
+        assert son["level"] == "safe"
+        unknown = c.get("/api/recipient-dna", params={"bank": "Halyk", "card": "4405620099990123"}).json()
+        assert unknown["known"] is False and unknown["level"] == "unknown"
+
+
 # ---- protected attributes do not change the score ---------------------------------------------------
 def test_protected_attributes_do_not_affect_score(world):
     db, by = world

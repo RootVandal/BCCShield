@@ -120,7 +120,15 @@ const S = {
   form: { mode: "card", bank: "Kaspi", card: "", phone: "", amount: "", pasted: false, openedAt: Date.now() },
   mic: { on: false, rec: null, stream: null },
   navTrail: ["home"],          // BCC Fraud DNA: the screens visited before the operation
+  recipCheck: null,            // Fraud DNA rating of the recipient being entered
 };
+// Recipient safety rating shown while entering a transfer (BCC Fraud DNA «Денежный след» of the destination).
+const RECIP_LABEL = {
+  ru: { safe: "Получатель проверен", caution: "Будьте внимательны", danger: "Высокий риск получателя", unknown: "Новый счёт" },
+  kk: { safe: "Алушы тексерілген", caution: "Абай болыңыз", danger: "Алушының қаупі жоғары", unknown: "Жаңа шот" },
+};
+const RECIP_COLOR = { safe: ["var(--accent-dim)", "var(--accent)"], caution: ["var(--warn-dim)", "var(--warn)"],
+  danger: ["var(--danger-dim)", "#ffb1a8"], unknown: ["var(--surface-3)", "var(--muted)"] };
 // The device the app runs on (iOS/Android fingerprint in production). In this demo it is the client's known
 // phone; the presenter can stage a login from another device with POST /api/clients/{id}/session.
 const deviceId = () => S.client?.device_id || "iphone-saule";
@@ -246,6 +254,7 @@ function renderTransfer() {
     <div class="relative"><input id="f-amount" class="input num text-[20px] h-[52px] pr-10" inputmode="numeric" placeholder="0" value="${esc(f.amount)}">
       <span class="absolute right-4 top-1/2 -translate-y-1/2 muted">₸</span></div>
     <div class="text-[12px] muted mt-2">${t("balance")}: <span class="num">${fmt(S.client.balance)}</span></div>
+    <div id="recip-check">${recipBadge()}</div>
     <div class="label mt-6 mb-2">${t("templates")}</div>
     <div class="flex flex-col gap-1.5">
       <button class="card-2 text-left px-3 py-2.5 text-[13px] flex justify-between items-center" onclick="tpl('scam')"><span>Kaspi •• 4417 <span class="muted">· «безопасный счёт»</span></span><span class="num">2 000 000 ₸</span></button>
@@ -512,7 +521,7 @@ function render() {
 function go(screen) {
   S.screen = screen;
   if (S.navTrail[S.navTrail.length - 1] !== screen) S.navTrail = [...S.navTrail, screen].slice(-6);
-  if (screen === "transfer") S.form.openedAt = Date.now();
+  if (screen === "transfer") { S.form.openedAt = Date.now(); S.recipCheck = null; }
   render();
   $("#body").scrollTop = 0;
 }
@@ -652,8 +661,8 @@ async function setLang(l) {
   api(`/api/clients/${CLIENT_ID}/language`, { body: { language: l } }).catch(() => {});
 }
 
-function setMode(m) { readForm(); S.form.mode = m; render(); }
-function setBank(b) { readForm(); S.form.bank = b; render(); }
+function setMode(m) { readForm(); S.form.mode = m; S.recipCheck = null; render(); checkRecipient(); }
+function setBank(b) { readForm(); S.form.bank = b; render(); checkRecipient(); }
 function readForm() {
   const f = S.form;
   if ($("#f-card")) f.card = $("#f-card").value;
@@ -662,10 +671,41 @@ function readForm() {
 }
 function bindTransferForm() {
   ["#f-card", "#f-phone"].forEach((s) => $(s)?.addEventListener("paste", () => (S.form.pasted = true)));
+  ["#f-card", "#f-phone"].forEach((s) => $(s)?.addEventListener("input", checkRecipient));
   $("#f-amount")?.addEventListener("input", (e) => {
     const d = e.target.value.replace(/\D/g, "");
     e.target.value = d ? Number(d).toLocaleString("ru-RU") : "";
   });
+}
+
+function recipBadge() {
+  const d = S.recipCheck;
+  if (!d) return "";
+  const [bg, fg] = RECIP_COLOR[d.level] || RECIP_COLOR.unknown;
+  const label = (RECIP_LABEL[S.lang] || RECIP_LABEL.ru)[d.level];
+  const score = d.score != null ? ` · ${t("risk")} ${d.score}/100` : "";
+  const ext = d.known && d.external ? (S.lang === "kk" ? " · басқа банк картасы, дерек толық емес" : " · карта другого банка, данные неполные") : "";
+  const reason = (S.lang === "kk" ? d.kk : d.ru) || d.ru;
+  return `<div class="mt-3 px-3 py-2.5 rounded-xl text-[12.5px] flex gap-2 items-start" style="background:${bg};color:${fg}" role="status">
+    <span class="mt-px flex-none">${d.level === "safe" ? "🛡️" : d.level === "unknown" ? "•" : "⚠️"}</span>
+    <div><div class="font-semibold">${esc(label)}${score}</div><div class="opacity-80 mt-0.5 leading-snug">${esc(reason)}${ext}</div></div></div>`;
+}
+
+let recipTimer;
+function checkRecipient() {
+  clearTimeout(recipTimer);
+  recipTimer = setTimeout(async () => {
+    readForm();
+    const f = S.form, val = f.mode === "card" ? f.card : f.phone, digits = (val || "").replace(/\D/g, "");
+    if ((f.mode === "card" && digits.length < 4) || (f.mode === "phone" && digits.length < 10)) {
+      S.recipCheck = null;
+    } else {
+      const q = new URLSearchParams({ bank: f.bank, [f.mode === "card" ? "card" : "phone"]: val });
+      try { S.recipCheck = await api(`/api/recipient-dna?${q}`); } catch (_) { S.recipCheck = null; }
+    }
+    const el = $("#recip-check");
+    if (el) el.innerHTML = recipBadge();
+  }, 400);
 }
 
 function tpl(kind) {
@@ -677,6 +717,7 @@ function tpl(kind) {
   if (kind === "takeover") Object.assign(f, { mode: "card", bank: "Kaspi", card: "5500 1234 9999 0001", amount: "850 000", pasted: true });
   f.openedAt = Date.now() - (kind === "son" ? 25000 : 3000);
   render();
+  checkRecipient();
 }
 
 // prev: a prepared body (cash/deposit buttons, or the questionnaire's "Continue" with answered=true)

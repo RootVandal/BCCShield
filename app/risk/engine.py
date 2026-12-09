@@ -133,6 +133,27 @@ def escalate_with_answers(assessment: dict, answers: dict) -> dict:
     return {**assessment, "score": score, "level": "high", "reasons": reasons + assessment["reasons"]}
 
 
+def resolve_recipient(db: Session, bank: str, card: str | None, phone: str | None) -> Account | None:
+    """Read-only lookup of an existing recipient account (never creates one). Used to show the recipient's Fraud
+    DNA rating on the transfer screen before anything is sent."""
+    bank = (bank or "BCC").strip()
+    digits = "".join(ch for ch in (phone or card or "") if ch.isdigit())
+    if phone:
+        if len(digits) < 10:
+            return None
+        phone_norm = "+7" + digits[-10:]
+        if bank.upper() == "BCC":
+            client = db.query(Client).filter(Client.phone == phone_norm).first()
+            if client:
+                acc = db.query(Account).filter_by(client_id=client.id).first()
+                if acc:
+                    return acc
+        return db.query(Account).filter_by(card_key=f"phone:{phone_norm}").first()
+    if len(digits) < 4:
+        return None
+    return db.query(Account).filter_by(card_key=f"{bank.lower()}:{digits[-4:]}").first()
+
+
 def find_or_create_recipient(db: Session, bank: str, card: str | None, phone: str | None) -> Account:
     bank = (bank or "BCC").strip()
     if phone:
