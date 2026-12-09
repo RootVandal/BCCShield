@@ -15,7 +15,7 @@ const CONTRIB_RU = {
 };
 const RULE_RU = { call_risk: "Звонок", recent_loan: "Кредит → перевод", risky_recipient: "Получатель в графе", new_recipient: "Новый получатель",
   unusual_amount: "Нетипичная сумма", night_time: "Ночь", elderly: "Возраст 60+", pasted: "Вставка из буфера", rushed: "Спешка",
-  protection_mode: "Режим защиты", telecom_signal: "Сигнал оператора", remote_app: "Удалённый доступ", cash_out: "Снятие наличных", deposit_early: "Закрытие депозита",
+  protection_mode: "Режим защиты", telecom_signal: "Сигнал оператора", remote_app: "Удалённый доступ", cash_out: "Снятие наличных", deposit_early: "Закрытие депозита", recipient_trail: "Денежный след получателя",
   family_amount: "Правило семьи: сумма", family_new: "Правило семьи: новый получатель", answer_on_call: "Ответ: идёт звонок", answer_safe_account: "Ответ: «безопасный счёт»", answer_impersonation: "Ответ: «банк/полиция»", shield_off: "Щит выключен", dna: "Цифровой почерк" };
 
 // ---------- BCC Fraud DNA ------------------------------------------------------------------------------
@@ -169,6 +169,11 @@ async function openAccount(id, highlight) {
   if (highlight) { highlightChain(id, a.chain); A.graph?.focus(id, { scale: 1.1, animation: { duration: 600 } }); }
 }
 
+// ---------- Fraud DNA: two layers (Почерк + Денежный след) + role + AI --------------------------------
+const ROLE_COLOR = { normal: "var(--accent)", watch: "var(--warn)", victim: "var(--warn)", drop: "var(--danger)",
+  rented_card: "var(--danger)", organizer: "var(--danger)" };
+const DNA = { lang: "ru", sub: "mt", clientId: null };
+
 function hoursBars(hours) {
   const max = Math.max(1, ...hours);
   return `<div class="flex items-end gap-[2px] h-12 mt-1">${hours.map((n, h) => `<div class="flex-1 rounded-t" title="${h}:00 — ${n}"
@@ -176,28 +181,120 @@ function hoursBars(hours) {
     <div class="flex justify-between text-[9px] faint mt-0.5"><span>00</span><span>06</span><span>12</span><span>18</span><span>23</span></div>`;
 }
 
+function flowBars(obj, labels) {
+  const entries = Object.entries(obj || {});
+  if (!entries.length) return '<div class="text-[12px] faint">—</div>';
+  const max = Math.max(...entries.map(([, v]) => v));
+  return entries.sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div class="mb-1.5">
+    <div class="flex justify-between text-[12px]"><span>${esc(labels[k] || k)}</span><span class="num muted">${fmt(v)}</span></div>
+    <div class="bar mt-1"><i style="width:${(v / max) * 100}%;background:var(--accent)"></i></div></div>`).join("");
+}
+
+const opRefs = (refs) => (refs || []).length
+  ? ` <span class="faint">[${refs.map((id) => `<a class="link" onclick="openTransfer(${id})">#${id}</a>`).join(" ")}]</span>` : "";
+
+function ruleList(rows, color) {
+  return rows.length ? rows.map((r) => `<li class="flex gap-2 text-[12.5px] mb-1"><span style="color:${color}">•</span>
+    <span>${esc(DNA.lang === "kk" ? r.kk || r.ru : r.ru)}${opRefs(r.refs)}</span></li>`).join("") : '<li class="text-[12px] faint">—</li>';
+}
+
 async function openDNA(clientId) {
+  DNA.clientId = clientId;
   A.selected = { type: "dna", id: clientId };
-  const [clients, d] = await Promise.all([api("/api/clients"), api(`/api/clients/${clientId}/dna`)]);
-  const p = d.profile, a = p.amount || {};
-  $("#detail-h").textContent = "Цифровой почерк";
-  const options = clients.map((c) => `<option value="${c.id}" ${c.id === clientId ? "selected" : ""}>${esc(c.name)}</option>`).join("");
+  A.ranking = await api("/api/dna/ranking");
+  await loadDNACard(clientId);
+}
+async function loadDNACard(clientId) {
+  DNA.clientId = clientId;
+  DNA.card = await api(`/api/clients/${clientId}/dna`);
+  DNA.ai = null;
+  renderFraudDNA();
+}
+function setDnaSub(s) { DNA.sub = s; renderFraudDNA(); }
+function setDnaLang(l) { DNA.lang = l; renderFraudDNA(); }
+
+function renderFraudDNA() {
+  const d = DNA.card, role = d.role, rc = ROLE_COLOR[role.code] || "var(--muted)";
+  $("#detail-h").textContent = "Fraud DNA";
+  const rank = (A.ranking || []).slice(0, 8).map((r) => `<button class="w-full text-left px-2 py-1.5 rounded-lg hover:bg-white/5 flex items-center justify-between gap-2 ${r.client_id === DNA.clientId ? "bg-white/5" : ""}" onclick="loadDNACard(${r.client_id})">
+    <span class="truncate text-[12px]">${esc(r.name)}</span>
+    <span class="flex items-center gap-1 flex-none"><span class="pill ${r.money_trail_level}">${r.money_trail_index}</span><span class="text-[10px]" style="color:${ROLE_COLOR[r.role.code]}">${esc(DNA.lang === "kk" ? r.role.kk : r.role.ru)}</span></span></button>`).join("");
+  const hw = d.handwriting, mt = d.money_trail;
+  $("#detail").innerHTML = `<div class="fade-in">
+    <div class="flex items-center justify-between mb-2"><span class="label">Рейтинг риска</span>
+      <span class="seg" style="display:inline-flex"><button class="${DNA.lang === "ru" ? "on" : ""}" onclick="setDnaLang('ru')">RU</button><button class="${DNA.lang === "kk" ? "on" : ""}" onclick="setDnaLang('kk')">KZ</button></span></div>
+    <div class="card-2 p-1 mb-3">${rank}</div>
+    <div class="flex items-start justify-between gap-2">
+      <div><div class="text-[16px] font-semibold">${esc(d.name)}<span class="muted font-normal text-[12px]"> · ${d.age} лет</span></div>
+        <div class="text-[13px] mt-0.5" style="color:${rc}">${esc(DNA.lang === "kk" ? role.kk : role.ru)}</div>
+        <div class="text-[11.5px] faint">${esc(role.why)}</div></div>
+    </div>
+    <div class="grid grid-cols-2 gap-2 mt-3">
+      <div class="card-2 p-2.5"><div class="label leading-snug">Почерк</div><div class="num text-[22px] font-semibold" style="color:${riskColor((d.handwriting_index || 0) / 100)}">${d.handwriting_index ?? "—"}<span class="text-[12px] muted">/100</span></div><div class="text-[10.5px] faint">не он / под давлением</div></div>
+      <div class="card-2 p-2.5"><div class="label leading-snug">Денежный след</div><div class="num text-[22px] font-semibold" style="color:${riskColor((d.money_trail_index || 0) / 100)}">${d.money_trail_index}<span class="text-[12px] muted">/100</span></div><div class="text-[10.5px] faint">счёт в схеме</div></div>
+    </div>
+    <div class="seg mt-3"><button class="${DNA.sub === "hw" ? "on" : ""}" onclick="setDnaSub('hw')">Почерк</button><button class="${DNA.sub === "mt" ? "on" : ""}" onclick="setDnaSub('mt')">Денежный след</button></div>
+    <div class="mt-3">${DNA.sub === "hw" ? renderHwSub(d) : renderMtSub(mt)}</div>
+    <div id="dna-ai" class="mt-4">${DNA.ai ? aiBlock(DNA.ai) : ""}</div>
+    <div class="grid grid-cols-2 gap-2 mt-4">
+      <button class="btn btn-sm" onclick="runDnaAI(this)">🤖 Мнение ИИ</button>
+      <button class="btn btn-sm" onclick="dnaFeedback(${d.client_id}, 'false_positive', this)">Ложное срабатывание</button>
+      ${d.account_id ? `<button class="btn btn-sm" onclick="freeze(${d.account_id}, this)">Заморозить счёт</button>
+      <button class="btn btn-sm" onclick="sendSignal(${d.account_id}, this)">Сигнал в АФЦ</button>` : ""}</div>
+    <p class="text-[11px] faint mt-4 leading-relaxed">Это оценка риска с объяснениями, не приговор. Заморозку и сигнал в Антифрод-центр принимает аналитик. Пол, национальность, язык и регион в оценку не входят.</p></div>`;
+  renderFeed();
+}
+
+function renderHwSub(d) {
+  const p = d.profile, a = p.amount || {}, hw = d.handwriting;
   const devices = (p.devices || []).map((x) => `<li class="flex justify-between"><span>${esc(x.name)}</span><span class="faint mono text-[11px]">${esc((x.first_seen || "").slice(0, 10))}</span></li>`).join("") || '<li class="faint">—</li>';
   const recips = (p.recipients || []).map((r) => `<li class="flex justify-between"><span class="truncate mr-2">${esc(r.name)}</span><span class="num">${r.count}×</span></li>`).join("") || '<li class="faint">—</li>';
-  const lastDna = d.last_transfer?.context?.dna;
-  $("#detail").innerHTML = `<div class="fade-in">
-    <select class="input h-9 text-[13px] mb-4" onchange="openDNA(Number(this.value))">${options}</select>
-    ${p.enough_history
+  return `${p.enough_history
       ? `<div class="card-2 p-3"><div class="label">Обычный диапазон суммы</div>
           <div class="text-[15px] num mt-1">${fmt(a.min || 0)} – ${fmt(a.p95 || 0)}</div>
           <div class="text-[11.5px] faint mt-0.5">медиана ${fmt(a.median || 0)} · по ${p.ops_count} операциям</div></div>
          <div class="label mt-4 mb-1">Часы активности</div>${hoursBars(p.hours || [])}
          <div class="label mt-4 mb-1">Известные устройства</div><ul class="text-[12.5px] flex flex-col gap-1">${devices}</ul>
          <div class="label mt-4 mb-1">Частые получатели</div><ul class="text-[12.5px] flex flex-col gap-1">${recips}</ul>
-         ${lastDna ? `<div class="label mt-5 mb-1">Последняя операция</div>${dnaTable(lastDna)}` : ""}`
-      : `<div class="card-2 p-4 text-[13px] muted">${esc(p.note?.ru || "Мало истории операций: цифровой почерк ещё не построен.")}<br><br>
-          <span class="faint">Профиль строится из истории клиента: диапазон сумм, часы активности, устройства и частые получатели. Нужно минимум 3 операции.</span></div>`}
-    <p class="text-[11.5px] faint mt-5 leading-relaxed">Против захвата аккаунта (вход с чужого устройства ночью) цифровой почерк срабатывает сам. При социальной инженерии клиент на своём телефоне днём — устройство и время в норме, поэтому DNA работает вместе с контекстом звонка.</p></div>`;
+         ${hw ? `<div class="label mt-5 mb-1">Последняя операция</div>${dnaTable(hw)}` : ""}`
+      : `<div class="card-2 p-4 text-[13px] muted">${esc(p.note?.ru || "Мало истории: почерк ещё не построен.")}</div>`}`;
+}
+
+function renderMtSub(mt) {
+  const inc = mt.income || {}, fl = mt.flows || {}, g = mt.graph || {};
+  const transit = mt.transit_ratio != null ? pct(mt.transit_ratio) : "—";
+  return `<div class="card-2 p-3 grid grid-cols-2 gap-2 text-[12px]">
+      <div><div class="muted">Оборот</div><div class="num">${fmt(mt.turnover)}</div></div>
+      <div><div class="muted">Доход (мес.)</div><div class="num">${fmt(inc.monthly || 0)}</div></div>
+      <div><div class="muted">Транзит вход→выход</div><div>${transit}</div></div>
+      <div><div class="muted">Отправителей</div><div class="num">${mt.counts?.senders ?? 0}</div></div></div>
+    <div class="label mt-4 mb-1">Источники дохода</div>${flowBars(inc.by_source, inc.labels)}
+    <div class="label mt-4 mb-1">Куда уходят деньги</div>${flowBars(fl.by_category, fl.labels)}
+    <div class="label mt-4 mb-1">Граф переводов</div>
+    <div class="card-2 p-3 text-[12px]"><div class="flex justify-between"><span class="muted">Риск графа</span><span class="num" style="color:${riskColor((g.risk_score || 0) / 100)}">${Math.round(g.risk_score || 0)}</span></div>
+      ${g.community != null ? `<div class="flex justify-between mt-1"><span class="muted">Сообщество (Louvain)</span><span class="num">#${g.community}</span></div>` : ""}
+      ${g.pagerank_pct != null ? `<div class="flex justify-between mt-1"><span class="muted">Центральность (PageRank)</span><span>${pct(g.pagerank_pct)}</span></div>` : ""}
+      ${g.confirmed ? '<div class="pill high mt-2 inline-block">подтверждённый дроппер</div>' : ""}
+      ${(g.reasons || []).length ? `<ul class="mt-2 flex flex-col gap-1">${g.reasons.map((r) => `<li class="flex gap-2"><span style="color:var(--danger)">•</span>${esc(r)}</li>`).join("")}</ul>` : ""}</div>
+    <div class="label mt-4 mb-1">Сработавшие правила</div><ul>${ruleList(mt.reasons || [], "var(--danger)")}</ul>
+    <div class="label mt-4 mb-1">Снижающие риск (легальные признаки)</div><ul>${ruleList(mt.mitigations || [], "var(--accent)")}</ul>`;
+}
+
+function aiBlock(ai) {
+  if (!ai.available) return `<div class="card-2 p-3 text-[12px] faint">${esc(ai.note || "ИИ-разбор недоступен")}</div>`;
+  const o = ai.opinion;
+  return `<div class="card-2 p-3"><div class="label">Мнение ИИ · уверенность ${pct(o.confidence)}</div>
+    <div class="text-[12.5px] mt-1">${esc(DNA.lang === "kk" ? o.recommendation_kk || o.recommendation_ru : o.recommendation_ru)}</div>
+    ${o.for?.length ? `<div class="text-[11.5px] mt-2"><span class="muted">За:</span> ${esc(o.for.join("; "))}</div>` : ""}
+    ${o.against?.length ? `<div class="text-[11.5px] mt-1"><span class="muted">Против:</span> ${esc(o.against.join("; "))}</div>` : ""}
+    <div class="text-[10.5px] faint mt-2">Мнение ИИ не меняет балл — решение за аналитиком.</div></div>`;
+}
+
+async function runDnaAI(btn) {
+  await withBtn(btn, async () => { DNA.ai = await api(`/api/clients/${DNA.clientId}/dna/ai`, { body: {} }); $("#dna-ai").innerHTML = aiBlock(DNA.ai); });
+}
+async function dnaFeedback(id, label, btn) {
+  await withBtn(btn, async () => { await api(`/api/clients/${id}/dna/feedback`, { body: { label } }); toastA("Отзыв аналитика записан (на оценку не влияет)."); });
 }
 
 // ---------- graph -------------------------------------------------------------------------------------

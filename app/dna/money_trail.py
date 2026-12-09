@@ -109,9 +109,10 @@ def classic_drop(c: MTCtx):
 
 
 def smurfing(c: MTCtx):
-    # splitting money out to many different people/cards (not shop payments), or collecting many small inflows
+    # cashing money out in small pieces to many different cards/ATMs (not everyday p2p to BCC friends or shops)
     fanout = [t for t in c.out if t.amount <= 150_000 and c.recipients.get(t.to_account_id)
-              and c.recipients[t.to_account_id].kind in ("person", "cash")]
+              and (c.recipients[t.to_account_id].kind == "cash"
+                   or (c.recipients[t.to_account_id].kind == "person" and c.recipients[t.to_account_id].is_external))]
     if len({t.to_account_id for t in fanout}) >= 6:
         return (18, f"Дробление: мелкие переводы на {len({t.to_account_id for t in fanout})} разных карт/людей",
                 f"Бөлшектеу: {len({t.to_account_id for t in fanout})} түрлі картаға/адамға ұсақ аударымдар", c.ids(fanout))
@@ -124,6 +125,11 @@ def smurfing(c: MTCtx):
 def turnover_vs_income(c: MTCtx):
     decl = c.declared_month
     if c.turnover <= 150_000:
+        return None
+    # only a mismatch that also looks like pass-through / strangers — an ordinary spender without a seeded salary
+    # (keeps money, pays friends and shops) is not flagged
+    pass_through = (c.feats.get("transit_ratio", 0) or 0) >= 0.4 or (c.feats.get("stranger_share", 0) or 0) >= 0.5
+    if not pass_through:
         return None
     ratio = c.turnover / max(decl, 1)
     if decl < 1 and c.turnover >= 300_000:

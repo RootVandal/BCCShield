@@ -60,8 +60,10 @@ def fraud_dna(db: Session, client: Client, *, last_transfer: Transfer | None = N
     hw_index = hw.get("index") if hw else None
     mt = money_trail.assess(db, client)
     r = role(hw_index, mt["index"], mt.get("role_hint"))
+    acc = account_of(db, client.id)
     return {
         "client_id": client.id, "name": client.name, "age": client.age,
+        "account_id": acc.id if acc else None,
         "handwriting_index": hw_index, "handwriting": hw,
         "money_trail_index": mt["index"], "money_trail_level": mt["level"], "money_trail": mt,
         "role": r, "profile": prof, "ai": ai,
