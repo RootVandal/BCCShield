@@ -5,7 +5,10 @@
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 // open the transfer screen, fill a template, send — the presenter skips the confirmation sheet a client would tap
 const sendTpl = async (kind) => { closeOverlay(); go("transfer"); await wait(250); tpl(kind); await wait(450); await submitTransfer(); };
-const needKey = () => { if (KEYS.admin) return false; toast("Нужен ключ ведущего: один раз откройте /analyst?key=…", "danger", 6000); return true; };
+// The presenter is whoever holds the key — or anyone on the machine that runs the server: locally the server
+// accepts presenter actions without a key, so the panel must not ask for one either.
+const isPresenter = () => !!KEYS.admin || ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
+const needKey = () => { if (isPresenter()) return false; toast("Нужен ключ ведущего: один раз откройте /analyst?key=…", "danger", 6000); return true; };
 
 const DEMO = {
   done: new Set(),
@@ -35,7 +38,7 @@ const DEMO = {
     { id: "ctl-son", html: '<b>Звонит сын</b> — риск 0, никаких предупреждений.',
       run: async () => { closeOverlay(); await phoneCall({ caller: "Айдар (сын)", caller_kind: "contact", minutes_ago: 4 }); go("call"); } },
     { id: "ctl-dna", html: '<b>Перевод сыну 40 000 ₸</b> со знакомого устройства днём — почерк низкий, проходит сразу.',
-      run: async () => { if (KEYS.admin) await newSession("iphone-saule", "iPhone Сауле", 13); await sendTpl("son"); } },
+      run: async () => { if (isPresenter()) await newSession("iphone-saule", "iPhone Сауле", 13); await sendTpl("son"); } },
     { group: "Цифровой профиль · как это видит клиент" },
     { id: "prof-safe", html: '<b>Получатель с хорошим рейтингом</b> — одна спокойная зелёная строка, клиента ничем не беспокоим.',
       run: async () => { closeOverlay(); go("transfer"); tpl("son"); } },
@@ -113,7 +116,7 @@ async function runDemo(id, li) {
 }
 
 async function resetDemo() {
-  if (!KEYS.admin) return toast("Сброс доступен ведущему: откройте один раз панель аналитика по ссылке с ключом.", "danger", 6000);
+  if (!isPresenter()) return toast("Сброс доступен ведущему: на главной странице демо нажмите «Аналитик антифрода» — ссылка с ключом запомнит вас как ведущего.", "danger", 7000);
   try { await api("/api/demo/reset", { body: {} }); } catch (e) { toast(esc(e.message), "danger"); }
 }
 
