@@ -1,0 +1,98 @@
+"""BCC Fraud DNA — «Денежный след»: a test per scenario and per legitimate case, role combinations,
+determinism, no-OpenAI operation, and that protected attributes never move the score."""
+import asyncio
+
+import pytest
+
+from app.db import SessionLocal
+from app.dna import llm, money_trail, scoring
+from app.models import Client
+from app.seed import seed
+
+MEDIUM = money_trail.MEDIUM
+
+
+@pytest.fixture(scope="module")
+def world():
+    info = seed()
+    by_scenario = {d["scenario"]: d["client_id"] for d in info["money_trail_clients"]}
+    with SessionLocal() as db:
+        yield db, by_scenario
+
+
+def _mt(db, cid):
+    return money_trail.assess(db, db.get(Client, cid))
+
+
+# ---- one test per drop scenario: the signature rule fires -------------------------------------------
+@pytest.mark.parametrize("scenario,min_index", [
+    ("classic_drop", MEDIUM), ("smurfing", MEDIUM), ("turnover_vs_income", MEDIUM), ("organizer", 70),
+    ("dormant_awakened", MEDIUM), ("rented_card", MEDIUM), ("senders_are_victims", MEDIUM),
+    ("loan_then_forward", 1),
+])
+def test_drop_scenario_fires_its_rule(world, scenario, min_index):
+    db, by = world
+    mt = _mt(db, by[scenario])
+    codes = {r["code"] for r in mt["reasons"]}
+    assert scenario in codes, (scenario, codes)
+    assert mt["index"] >= min_index, mt["index"]
+
+
+# ---- legitimate clients: never «high», a mitigation fires -------------------------------------------
+@pytest.mark.parametrize("scenario,mitigation", [
+    ("legit_sole_trader", "m_business"), ("legit_freelancer", "m_business"),
+    ("legit_fundraiser", "m_fundraiser"), ("legit_marketplace", "m_marketplace"),
+])
+def test_legit_client_low_with_mitigation(world, scenario, mitigation):
+    db, by = world
+    mt = _mt(db, by[scenario])
+    assert mt["level"] != "high", (scenario, mt["index"])
+    assert mitigation in {m["code"] for m in mt["mitigations"]}, (scenario, mt["mitigations"])
+
+
+def test_no_legit_client_is_high(world):
+    db, by = world
+    for scenario, cid in by.items():
+        if scenario.startswith("legit"):
+            assert _mt(db, cid)["level"] != "high", scenario
+
+
+# ---- role combinations (pure function) --------------------------------------------------------------
+def test_role_combinations():
+    assert scoring.role(80, 10)["code"] == "victim"      # acting unlike self, flow normal
+    assert scoring.role(10, 80)["code"] == "drop"         # normal handwriting, flow like a drop
+    assert scoring.role(80, 80)["code"] == "rented_card"  # both high
+    assert scoring.role(10, 80, "organizer")["code"] == "organizer"
+    assert scoring.role(10, 10)["code"] == "normal"
+
+
+def test_organizer_client_gets_organizer_role(world):
+    db, by = world
+    c = db.get(Client, by["organizer"])
+    fd = scoring.fraud_dna(db, c)
+    assert fd["role"]["code"] == "organizer"
+
+
+# ---- determinism ------------------------------------------------------------------------------------
+def test_money_trail_is_deterministic(world):
+    db, by = world
+    cid = by["classic_drop"]
+    assert _mt(db, cid)["index"] == _mt(db, cid)["index"]
+
+
+# ---- works without OpenAI ---------------------------------------------------------------------------
+def test_ai_is_optional_without_key(world):
+    db, by = world
+    card = scoring.fraud_dna(db, db.get(Client, by["classic_drop"]))
+    assert asyncio.run(llm.analyze(card)) is None  # conftest clears OPENAI_API_KEY
+
+
+# ---- protected attributes do not change the score ---------------------------------------------------
+def test_protected_attributes_do_not_affect_score(world):
+    db, by = world
+    c = db.get(Client, by["classic_drop"])
+    before = _mt(db, c.id)["index"]
+    c.name, c.language = "Чжан Вэй", "kk"   # different sex / nationality / language
+    db.commit()
+    assert _mt(db, c.id)["index"] == before
+    db.rollback()
