@@ -10,6 +10,9 @@ The two indices are NOT merged into one number: they are different risks. Their 
 risk estimate with links to concrete operations — never a verdict "мошенник". Freezing and signalling the Antifraud
 Centre is the analyst's decision (a button), not the model's.
 """
+import re
+from datetime import datetime
+
 from sqlalchemy.orm import Session
 
 from app.dna import money_trail
@@ -89,10 +92,14 @@ def recipient_rating(db: Session, acc: Account | None) -> dict:
         mt = money_trail.assess(db, db.get(Client, acc.client_id))
         score, role_code = mt["index"], (mt.get("role_hint") or "")
         reasons = [r["ru"] for r in mt["reasons"][:1]]
+        signs = [{"ru": r["ru"], "kk": r["kk"]} for r in mt["reasons"][:3]]
     else:
         score = round(acc.risk_score)
         role_code = ""
         reasons = (acc.features or {}).get("reasons", [])[:1]
+        # graph reasons are Russian-only strings ending with their contribution, e.g. «… (+25)»
+        signs = [{"ru": re.sub(r"\s*\(\+\d+\)$", "", r), "kk": re.sub(r"\s*\(\+\d+\)$", "", r)}
+                 for r in (acc.features or {}).get("reasons", [])[:3]]
     hard = fl.get("antifraud") or fl.get("frozen") or fl.get("confirmed_drop")
     level = "danger" if hard or score >= 70 else "caution" if score >= 40 else "safe"
     if fl.get("antifraud"):
@@ -106,6 +113,11 @@ def recipient_rating(db: Session, acc: Account | None) -> dict:
         ru, kk = (reasons[0] if reasons else "Банк проверяет этот счёт"), "Банк бұл шотты тексеруде"
     else:
         ru, kk = "Обычный получатель — ничего подозрительного", "Әдеттегі алушы — күдікті ештеңе жоқ"
+    # the «digital profile» card on the transfer screen: how long the bank has known the account and up to three
+    # signs behind the rating. Signs are shown only when the rating is not «safe», so an ordinary recipient's
+    # profile says nothing about their money.
+    known_days = max(0, (datetime.now() - acc.opened_at).days) if acc.opened_at else None
     return {"known": True, "level": level, "score": score, "is_client": bool(acc.client_id),
             "external": bool(acc.is_external), "bank": acc.bank, "card": acc.card_mask, "role": role_code,
-            "ru": ru, "kk": kk}
+            "ru": ru, "kk": kk, "known_days": known_days, "flagged": bool(hard),
+            "signs": signs if level != "safe" else []}

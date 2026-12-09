@@ -129,8 +129,11 @@ def test_recipient_rating_levels():
         c.post("/api/demo/reset", headers={"X-Admin-Key": "test-admin-key"})
         scam = c.get("/api/recipient-dna", params={"bank": "Kaspi", "card": "4400430122334417"}).json()
         assert scam["level"] == "danger" and scam["score"] >= 70
+        # digital profile of the recipient: the signs behind a bad rating, without «(+N)» tails
+        assert scam["signs"] and all("(+" not in s["ru"] for s in scam["signs"]) and scam["known_days"] is not None
         son = c.get("/api/recipient-dna", params={"bank": "BCC", "phone": "+77015551202"}).json()
         assert son["level"] == "safe"
+        assert son["signs"] == []          # an ordinary recipient's profile reveals nothing about their money
         unknown = c.get("/api/recipient-dna", params={"bank": "Halyk", "card": "4405620099990123"}).json()
         assert unknown["known"] is False and unknown["level"] == "unknown"
 
