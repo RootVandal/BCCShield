@@ -96,7 +96,7 @@
 .bcc .topbar h2 { font-size: 20px; font-weight: 700; letter-spacing: -.01em; margin: 0; }
 .bcc .icon-btn { width: 40px; height: 40px; border-radius: 999px; display: grid; place-items: center; color: var(--text); }
 .bcc .icon-btn:hover { background: var(--surface-3); }
-.bcc .hello { display: flex; align-items: center; gap: 12px; padding: 6px 0 14px; }
+.bcc .hello { display: flex; align-items: center; gap: 10px; padding: 6px 0 14px; }
 .bcc .hello-name { font-size: 19px; font-weight: 700; letter-spacing: -.01em; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bcc .brandline { font-size: 13px; color: var(--muted); line-height: 1.2; }
 
@@ -175,6 +175,30 @@
 .bcc .code { font-family: "Geist Mono", ui-monospace, monospace; font-size: 12.5px; background: var(--surface-2); border-radius: 12px; padding: 10px 12px;
   word-break: break-all; user-select: all; }
 
+/* ---------- digital profile card (recipient on the transfer screen, own profile) ------------------- */
+.bcc .rprofile { margin-top: 10px; padding: 14px; border-radius: 18px; background: var(--surface); box-shadow: var(--shadow); border: 1.5px solid transparent; }
+.bcc .rprofile.danger { background: var(--danger-dim); border-color: rgba(216, 52, 58, .35); }
+.bcc .rprofile.warn { background: var(--warn-dim); border-color: rgba(232, 154, 12, .35); }
+.bcc .rprofile.ok { border-color: rgba(13, 159, 110, .25); }
+.bcc .rp-head { display: flex; gap: 12px; align-items: center; }
+.bcc .rp-ic { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; flex: none; background: var(--accent); color: #fff; }
+.bcc .rprofile.danger .rp-ic { background: var(--danger); }
+.bcc .rprofile.warn .rp-ic { background: #e89a0c; }
+.bcc .rp-title { font-size: 15.5px; font-weight: 700; line-height: 1.25; }
+.bcc .rprofile.danger .rp-title { color: #a3232a; }
+.bcc .rp-sub { font-size: 12px; color: var(--muted); margin-top: 1px; }
+.bcc .rp-meter { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+.bcc .rp-meter b { font-size: 15px; font-weight: 700; white-space: nowrap; }
+.bcc .rp-bar { flex: 1; height: 8px; border-radius: 8px; background: rgba(17, 24, 28, .09); overflow: hidden; }
+.bcc .rp-bar i { display: block; height: 100%; border-radius: 8px; background: var(--accent); transition: width .5s cubic-bezier(.2, .8, .2, 1); }
+.bcc .rprofile.danger .rp-bar i { background: var(--danger); }
+.bcc .rprofile.warn .rp-bar i { background: #e89a0c; }
+.bcc .rp-cap { font-size: 12px; color: var(--muted); margin-top: 5px; line-height: 1.4; }
+.bcc .rp-signs { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; font-size: 13.5px; line-height: 1.38; }
+.bcc .rp-signs li { display: flex; gap: 9px; }
+.bcc .rp-signs li::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 99px; margin-top: 7px; background: currentColor; opacity: .55; }
+.bcc .rp-advice { margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(216, 52, 58, .22); font-size: 13px; font-weight: 600; color: #a3232a; line-height: 1.4; }
+
 /* ---------- bottom navigation ---------------------------------------------------------------------- */
 .bcc .tabbar { flex: none; display: grid; grid-template-columns: repeat(5, 1fr); background: var(--surface); border-top: 1px solid var(--line);
   padding: 6px 4px calc(8px + env(safe-area-inset-bottom, 0px)); }
@@ -235,7 +259,9 @@ body.mode-phone .phone { width: 100%; max-width: none; height: 100vh; height: 10
 body.mode-phone .phone-status { height: env(safe-area-inset-top, 0px); padding: 0; overflow: hidden; }
 body.mode-phone .phone-status > * { display: none; }
 body.mode-phone .bcc .demo-tag { padding-top: 7px; }
-body.mode-phone .bcc #callpill { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 26px); left: auto; right: 12px; z-index: 45; }
+/* no status bar in phone mode: the call pill becomes its own slim row under the demo plaque, so it never covers a control */
+body.mode-phone .bcc #callpill { position: static; display: flex; justify-content: center; flex: none; background: var(--bg); }
+body.mode-phone .bcc #callpill:not(:empty) { padding: 6px 0 2px; }
 @media (max-width: 440px) {
   .bcc .phone-status { padding: 0 22px 6px; }
 }
@@ -247,3 +273,38 @@ body.mode-phone .bcc #callpill { position: absolute; top: calc(env(safe-area-ins
   .bcc .hello-name { font-size: 17px; }
   .bcc .tab { font-size: 10px; }
 }
+
+/* ---------- dark theme: the same app on a dark ground (switch on the home screen and in «Щит») --------- */
+.bcc.dark {
+  --bg: #0e1315; --surface: #182024; --surface-2: #212b30; --surface-3: #2b373d;
+  --line: rgba(255, 255, 255, 0.08); --line-strong: rgba(255, 255, 255, 0.16);
+  --text: #eef2f4; --muted: #9aa6af; --faint: #6f7b84;
+  --accent: #1bb984; --accent-strong: #3fd09c; --accent-dim: #12352b;
+  --warn: #f0b445; --warn-dim: #392d12;
+  --danger: #f2646a; --danger-dim: #3c1d20;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 8px 24px rgba(0, 0, 0, 0.35);
+  color-scheme: dark;
+}
+.bcc.dark .switch { background: #3a464d; }
+.bcc.dark .switch.on { background: var(--accent); }
+.bcc.dark .scroll { scrollbar-color: #3a464d transparent; }
+.bcc.dark .btn-accent, .bcc.dark .chip.on, .bcc.dark .yn button.on-no { background: #0f9f70; }
+.bcc.dark .btn-danger, .bcc.dark .yn button.on-yes { background: #d8343a; }
+.bcc.dark .seg button.on { background: var(--surface-3); box-shadow: none; }
+.bcc.dark .note.danger, .bcc.dark .rprofile.danger .rp-title, .bcc.dark .rp-advice { color: #ffb4b7; }
+.bcc.dark .note.warn { color: #f6d28a; }
+.bcc.dark .note.ok, .bcc.dark .shield-banner { color: #8fe3c1; }
+.bcc.dark .shield-banner.off .sb-ic { background: #4a565d; }
+.bcc.dark .bankcard { background: linear-gradient(135deg, #109c6e 0%, #0b7d57 45%, #064a34 100%); box-shadow: 0 14px 30px rgba(0, 0, 0, .45); }
+.bcc.dark .rp-bar { background: rgba(255, 255, 255, .12); }
+.bcc.dark .rp-ic, .bcc.dark .shield-banner .sb-ic, .bcc.dark .avatar.lg { background: #0f9f70; }
+.bcc.dark .rprofile.danger .rp-ic { background: #d8343a; }
+.bcc.dark .hero-ic.warn { color: #f0b445; }
+.bcc.dark .sheet { box-shadow: 0 -10px 40px rgba(0, 0, 0, .5); }
+.bcc.dark .scrim { background: rgba(0, 0, 0, .6); }
+.bcc.dark .banner { background: #33290f; border-color: #8a6a1e; color: #f3deae; box-shadow: 0 16px 40px rgba(0, 0, 0, .5); }
+.bcc.dark .banner .b-title { color: #ffd57e; }
+.bcc.dark .toast-box { background: #eef2f4; color: #11181c; }
+.bcc.dark .pill.neutral { background: rgba(255, 255, 255, .08); }
+body.mode-phone.theme-dark { background: #0e1315; }
+.bcc .theme-btn { width: 38px; height: 38px; border-radius: 12px; background: var(--surface); box-shadow: var(--shadow); color: var(--muted); flex: none; }

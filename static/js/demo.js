@@ -36,6 +36,13 @@ const DEMO = {
       run: async () => { closeOverlay(); await phoneCall({ caller: "Айдар (сын)", caller_kind: "contact", minutes_ago: 4 }); go("call"); } },
     { id: "ctl-dna", html: '<b>Перевод сыну 40 000 ₸</b> со знакомого устройства днём — почерк низкий, проходит сразу.',
       run: async () => { if (KEYS.admin) await newSession("iphone-saule", "iPhone Сауле", 13); await sendTpl("son"); } },
+    { group: "Цифровой профиль · как это видит клиент" },
+    { id: "prof-safe", html: '<b>Получатель с хорошим рейтингом</b> — одна спокойная зелёная строка, клиента ничем не беспокоим.',
+      run: async () => { closeOverlay(); go("transfer"); tpl("son"); } },
+    { id: "prof-danger", html: '<b>Получатель с плохим рейтингом</b> — счёт уже есть в базе банка: карточка профиля, низкий рейтинг и «возможно мошенничество» ещё до перевода.',
+      run: async () => { closeOverlay(); go("transfer"); tpl("scam"); } },
+    { id: "prof-me", html: '<b>Мой цифровой профиль</b> — с чем банк сравнивает операции Сауле и её собственный рейтинг.',
+      run: async () => { closeOverlay(); go("profile"); } },
   ],
 };
 

@@ -119,6 +119,15 @@ Object.assign(T.ru, {
   confirmTitle: "Проверьте перевод", enterAmount: "Введите сумму", next: "Продолжить", term: "Срок", months: "мес.",
   payment: "Платёж в месяц", incoming: "входящий", outgoing: "исходящий", feedTitle: "Лента разговора",
   normalCall: "Обычный звонок", notLikeYou: "Операция не похожа на вас", cardBcc: "Карта BCC", mediumRisk: "средний риск",
+  rating: "рейтинг", ratingFull: "Рейтинг надёжности", recipProfile: "Цифровой профиль получателя",
+  recipDanger: "Опасно: возможно мошенничество",
+  recipAdvice: "Не переводите, если вас торопят или просят об этом по телефону. Банк никогда не просит переводить деньги на «безопасный счёт».",
+  myProfile: "Мой цифровой профиль", profileIntro: "Банк знает, как вы обычно пользуетесь приложением, и сравнивает с этим каждую операцию. Обычные платежи проходят без вопросов. Если операция не похожа на вас — мы приостановим её и спросим близкого человека.",
+  profileRating: "Ваш рейтинг надёжности", profileRatingNote: "Его видят те, кто переводит вам деньги: только число и уровень, без ваших операций.",
+  pUsual: "Как вы обычно пользуетесь", pAmount: "Обычный перевод", pUpTo: "редко больше", pTime: "Обычное время", pDevices: "Ваши устройства",
+  pRecipients: "Частые получатели", pOps: "Операций в истории", pNow: "Сейчас", pDeviceKnown: "устройство знакомо", pDeviceNew: "новое устройство",
+  pFew: "Пока мало истории: профиль появится после нескольких операций.", pTimes: "раз",
+  pPrivacy: "Профиль строится только из ваших собственных операций. Пол, национальность, язык и регион не учитываются.",
 });
 Object.assign(T.kk, {
   tabHome: "Басты", tabTransfers: "Аударымдар", tabShield: "Қалқан", demoTag: "Демо · «Банк ЦентрКредит» АҚ өнімі емес",
@@ -126,6 +135,15 @@ Object.assign(T.kk, {
   confirmTitle: "Аударымды тексеріңіз", enterAmount: "Соманы енгізіңіз", next: "Жалғастыру", term: "Мерзімі", months: "ай",
   payment: "Айлық төлем", incoming: "кіріс", outgoing: "шығыс", feedTitle: "Әңгіме таспасы",
   normalCall: "Әдеттегі қоңырау", notLikeYou: "Операция сізге ұқсамайды", cardBcc: "BCC картасы", mediumRisk: "орташа қауіп",
+  rating: "рейтинг", ratingFull: "Сенімділік рейтингі", recipProfile: "Алушының цифрлық профилі",
+  recipDanger: "Қауіпті: алаяқтық болуы мүмкін",
+  recipAdvice: "Сізді асықтырса немесе телефон арқылы сұраса, аудармаңыз. Банк ешқашан ақшаны «қауіпсіз шотқа» аударуды сұрамайды.",
+  myProfile: "Менің цифрлық профилім", profileIntro: "Банк сіздің қосымшаны әдетте қалай қолданатыныңызды біледі және әр операцияны соған салыстырады. Әдеттегі төлемдер сұрақсыз өтеді. Операция сізге ұқсамаса — біз оны тоқтатып, жақын адамыңыздан сұраймыз.",
+  profileRating: "Сіздің сенімділік рейтингіңіз", profileRatingNote: "Оны сізге ақша аударатындар көреді: тек сан мен деңгей, операцияларыңыз көрсетілмейді.",
+  pUsual: "Әдетте қалай қолданасыз", pAmount: "Әдеттегі аударым", pUpTo: "сирек асады", pTime: "Әдеттегі уақыт", pDevices: "Сіздің құрылғыларыңыз",
+  pRecipients: "Жиі алушылар", pOps: "Тарихтағы операциялар", pNow: "Қазір", pDeviceKnown: "құрылғы таныс", pDeviceNew: "жаңа құрылғы",
+  pFew: "Әзірге тарих аз: профиль бірнеше операциядан кейін пайда болады.", pTimes: "рет",
+  pPrivacy: "Профиль тек сіздің өз операцияларыңыздан құрылады. Жыныс, ұлт, тіл және аймақ есепке алынбайды.",
 });
 
 const S = {
@@ -140,6 +158,21 @@ const S = {
 };
 // /client?mode=phone — the app alone on a real phone: no frame, no presenter panel.
 const PHONE_MODE = new URLSearchParams(location.search).get("mode") === "phone";
+// Theme: light by default (the look of the bank's app), dark on request. `?theme=dark|light` sets it from the link;
+// the choice is kept in localStorage.
+const THEME_Q = new URLSearchParams(location.search).get("theme");
+if (THEME_Q === "dark" || THEME_Q === "light") localStorage.setItem("bcc.theme", THEME_Q);
+function applyTheme() {
+  const dark = localStorage.getItem("bcc.theme") === "dark";
+  document.getElementById("phone")?.classList.toggle("dark", dark);
+  document.body.classList.toggle("theme-dark", dark);
+  return dark;
+}
+function setTheme(theme) { localStorage.setItem("bcc.theme", theme); applyTheme(); render(); }
+const isDark = () => localStorage.getItem("bcc.theme") === "dark";
+const themeBtn = () => `<button class="icon-btn theme-btn" onclick="setTheme('${isDark() ? "light" : "dark"}')" aria-label="${L("Тема оформления", "Безендіру тақырыбы")}" title="${isDark() ? L("Светлая тема", "Жарық тақырып") : L("Тёмная тема", "Қараңғы тақырып")}">${ic(isDark() ? "sun" : "moon", 19)}</button>`;
+const themeToggle = () => `<div class="seg" role="group" aria-label="${L("Тема оформления", "Безендіру тақырыбы")}"><button class="${isDark() ? "" : "on"}" onclick="setTheme('light')">${L("Светлая", "Жарық")}</button><button class="${isDark() ? "on" : ""}" onclick="setTheme('dark')">${L("Тёмная", "Қараңғы")}</button></div>`;
+applyTheme();
 if (PHONE_MODE) document.body.classList.add("mode-phone");
 
 // Recipient safety rating shown while entering a transfer (BCC Fraud DNA «Денежный след» of the destination).
@@ -186,6 +219,9 @@ const ICONS = {
   signal: svg('<path d="M12 21v-9"/><circle cx="12" cy="9.5" r="2"/><path d="M8 13.5a5.6 5.6 0 0 1 0-8M16 5.5a5.6 5.6 0 0 1 0 8M5 16.5a9.8 9.8 0 0 1 0-14M19 2.5a9.8 9.8 0 0 1 0 14"/>'),
   info: svg('<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.6v.4"/>'),
   plus: svg('<path d="M12 5v14M5 12h14"/>'),
+  moon: svg('<path d="M20 14.5A8 8 0 0 1 9.5 4a7 7 0 1 0 10.5 10.5z"/>'),
+  sun: svg('<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/>'),
+  user: svg('<circle cx="12" cy="8.5" r="3.6"/><path d="M5 20c.6-3.6 3.4-5.6 7-5.6s6.4 2 7 5.6"/>'),
 };
 const ic = (name, size = 20) => ICONS[name].replace("<svg", `<svg width="${size}" height="${size}"`);
 
@@ -252,9 +288,9 @@ function renderHome() {
   const c = S.client, hidden = armed();
   const first = c.name.split(" ")[0];
   return `<div class="page fade-in">
-    <div class="hello"><div class="avatar lg">${esc(initials(c.name))}</div>
+    <div class="hello"><button class="avatar lg" onclick="go('profile')" aria-label="${t("myProfile")}">${esc(initials(c.name))}</button>
       <div class="flex-1 min-w-0"><div class="brandline">${t("hello")},</div><div class="hello-name">${esc(first)}</div></div>
-      ${langToggle()}</div>
+      ${themeBtn()}${langToggle()}</div>
     ${c.telecom_alert && !hidden ? note("danger", t("telecom"), "signal", 'role="alert"') : ""}
     ${c.protection_mode === "on" && !hidden ? `<button class="note danger" onclick="go('settings')"><span class="note-ic">${ic("shield", 18)}</span><div>${t("protectionOn")}: <b>${esc(contactNames() || "—")}</b></div></button>` : ""}
     <div class="bankcard">
@@ -469,6 +505,47 @@ function renderHistory() {
   return `${header(t("history"))}<div class="page fade-in"><div class="list">${S.transfers.map(txRow).join("") || `<p class="empty">—</p>`}</div></div>`;
 }
 
+// «Мой цифровой профиль»: what the bank compares every operation with (BCC Fraud DNA «Почерк») and the
+// client's own reliability rating — the same number other people see when they send this client money.
+async function loadProfile() {
+  try { S.dna = await api(`/api/clients/${CLIENT_ID}/dna`); } catch (_) { S.dna = null; }
+  if (S.screen === "profile") render();
+}
+
+function usualHours(hours) {
+  const on = (hours || []).map((n, h) => (n > 0 ? h : -1)).filter((h) => h >= 0);
+  if (!on.length) return "—";
+  const hh = (h) => String(h).padStart(2, "0") + ":00";
+  return `${hh(on[0])} – ${hh(Math.min(24, on[on.length - 1] + 1) % 24)}`;
+}
+
+function renderProfile() {
+  const d = S.dna, pr = d?.profile;
+  if (!d) return `${header(t("myProfile"), "settings")}<div class="page fade-in"><p class="empty">…</p></div>`;
+  const rating = Math.max(0, 100 - (d.money_trail_index || 0));
+  const level = d.money_trail_level === "high" ? "danger" : d.money_trail_level === "medium" ? "warn" : "ok";
+  const known = (pr?.devices || []).some((x) => x.device_id === S.client.device_id);
+  const rows = pr?.enough_history ? `<div class="kv">
+      <div><span>${t("pAmount")}</span><b class="num">${fmt(pr.amount.median || 0)}<span style="color:var(--muted);font-weight:400"> · ${t("pUpTo")} ${fmt(pr.amount.p95 || 0)}</span></b></div>
+      <div><span>${t("pTime")}</span><b class="num">${usualHours(pr.hours)}</b></div>
+      <div><span>${t("pDevices")}</span><b>${(pr.devices || []).map((x) => esc(x.name)).join(", ") || "—"}</b></div>
+      <div><span>${t("pRecipients")}</span><b>${(pr.recipients || []).slice(0, 2).map((r) => `${esc(r.name.split(" ")[0])} · ${r.count} ${S.lang === "ru" && r.count % 10 >= 2 && r.count % 10 <= 4 && (r.count % 100 < 12 || r.count % 100 > 14) ? "раза" : t("pTimes")}`).join("<br>") || "—"}</b></div>
+      <div><span>${t("pOps")}</span><b class="num">${pr.ops_count}</b></div></div>` : `<p class="h-text" style="margin:6px 0 10px">${t("pFew")}</p>`;
+  return `${header(t("myProfile"), "settings")}<div class="page fade-in stack">
+    <p class="h-text" style="margin:0 2px">${t("profileIntro")}</p>
+    <div class="rprofile ${level}" style="margin:0">
+      <div class="rp-head"><span class="rp-ic">${ic(level === "ok" ? "shieldCheck" : "alert", 22)}</span><div><div class="rp-title">${t("profileRating")}</div>
+        <div class="rp-sub">${level === "ok" ? L("Всё в порядке", "Бәрі дұрыс") : level === "warn" ? L("Есть вопросы к операциям", "Операцияларға сұрақтар бар") : L("Счёт под наблюдением", "Шот бақылауда")}</div></div></div>
+      <div class="rp-meter"><div class="rp-bar"><i style="width:${Math.max(5, rating)}%"></i></div><b class="num">${rating}/100</b></div>
+      <div class="rp-cap">${t("profileRatingNote")}</div></div>
+    <div class="sect" style="margin:8px 2px 0"><h3>${t("pUsual")}</h3></div>
+    <div class="card" style="padding:4px 16px">${rows}</div>
+    <div class="list"><div class="row" style="justify-content:space-between"><span style="font-size:14.5px">${t("pNow")}</span>
+      <span class="pill ${known ? "low" : "high"}">${known ? t("pDeviceKnown") : t("pDeviceNew")}</span></div></div>
+    <p class="foot-note" style="text-align:left;margin-top:0">${t("pPrivacy")}</p>
+  </div>`;
+}
+
 const STATUS_TC = { active: ["low", "подключён", "қосылған"], invited: ["medium", "ждёт принятия", "қабылдауды күтуде"], approval: ["medium", "ждёт разрешения", "рұқсат күтуде"] };
 
 function contactCard(tc) {
@@ -511,9 +588,12 @@ function renderSettings() {
     ${list.length ? list.map(contactCard).join("") : `<div class="card" style="padding:24px 18px;text-align:center"><div class="hero-ic ok" style="margin:0 auto">${ic("shield", 34)}</div>
       <p class="h-text">${t("familyEmpty")}</p></div>`}
     ${list.length < 5 ? `<button class="btn btn-accent btn-block btn-lg" onclick="go('addContact')">${ic("plus", 18)}${t("addTrusted")}</button>` : ""}
+    <button class="list tpl" style="padding:14px;border:0" onclick="go('profile')"><span class="qa-ic" style="width:40px;height:40px;border-radius:12px">${ic("user", 20)}</span>
+      <span class="flex-1 min-w-0"><span class="row-title block">${t("myProfile")}</span><span class="row-sub block">${t("ratingFull")} · Fraud DNA</span></span>${ic("chevron", 20)}</button>
     <div class="list"><div class="row" style="justify-content:space-between"><span style="font-size:14.5px">${t("protection")}</span>
         <span class="pill ${c.protection_mode === "on" ? "high" : "low"}">${c.protection_mode === "on" ? t("on") : t("off")}</span></div>
-      <div class="row" style="justify-content:space-between"><span style="font-size:14.5px">${t("language")}</span>${langToggle()}</div></div>
+      <div class="row" style="justify-content:space-between"><span style="font-size:14.5px">${t("language")}</span>${langToggle()}</div>
+      <div class="row" style="justify-content:space-between"><span style="font-size:14.5px">${L("Тема", "Тақырып")}</span>${themeToggle()}</div></div>
   </div>`;
 }
 
@@ -569,7 +649,7 @@ async function cancelContact(id, btn) {
 const TABS = [["home", "home", "tabHome"], ["transfer", "transfer", "tabTransfers"], ["history", "history", "history"],
   ["settings", "shield", "tabShield"], ["call", "call", "callTile"]];
 function renderTabs() {
-  const cur = { addContact: "settings", loan: "home", cash: "home", deposit: "home" }[S.screen] || S.screen;
+  const cur = { addContact: "settings", profile: "settings", loan: "home", cash: "home", deposit: "home" }[S.screen] || S.screen;
   $("#tabbar").innerHTML = TABS.map(([scr, icon, key]) => `<button class="tab ${cur === scr ? "on" : ""}" onclick="go('${scr}')" ${cur === scr ? 'aria-current="page"' : ""}>
     <span class="tab-ic">${ic(icon, 23)}${scr === "call" && S.call ? '<i class="live"></i>' : ""}</span><span>${t(key)}</span></button>`).join("");
   $("#demo-tag").innerHTML = `<img src="/static/brand/logo.svg" alt="" width="12" height="12"><b>BCC Shield</b> · ${t("demoTag")}`;
@@ -579,7 +659,7 @@ function renderTabs() {
 function render() {
   if (!S.client) return;
   const screens = { home: renderHome, transfer: renderTransfer, loan: renderLoan, call: renderCall, history: renderHistory, settings: renderSettings,
-    addContact: renderAddContact, cash: renderCash, deposit: renderDeposit };
+    addContact: renderAddContact, cash: renderCash, deposit: renderDeposit, profile: renderProfile };
   let html = (screens[S.screen] || renderHome)();
   // Live updates re-render the same screen many times a second: play the appear animation only on a new screen,
   // otherwise every WebSocket event restarts it and the screen flashes empty.
@@ -596,6 +676,7 @@ function go(screen) {
   S.screen = screen;
   if (S.navTrail[S.navTrail.length - 1] !== screen) S.navTrail = [...S.navTrail, screen].slice(-6);
   if (screen === "transfer") { S.form.openedAt = Date.now(); S.recipCheck = null; }
+  if (screen === "profile") loadProfile();
   render();
   $("#body").scrollTop = 0;
 }
@@ -619,7 +700,7 @@ const byPhone = () => isPhone() && !(S.call.speech_risk >= 0.5) && S.call.phone?
 function showMediumBanner() {
   vibrate([200, 100, 200]);
   overlay(`<div class="banner shake" role="alert">
-    <div class="flex gap-3"><div style="color:#d68a0a;flex:none">${ic("alert", 26)}</div><div>
+    <div class="flex gap-3"><div style="color:var(--warn);flex:none">${ic("alert", 26)}</div><div>
       <div class="b-title">${t(byPhone() ? "phoneMediumTitle" : "mediumTitle")}</div>
       ${byPhone() ? `<div style="font-size:12.5px;margin-top:3px;opacity:.85">${esc(S.lang === "kk" ? S.call.phone.summary.kk : S.call.phone.summary.ru)}</div>` : ""}
       <div style="font-size:13.5px;margin-top:4px;line-height:1.38">${t(byPhone() ? "phoneMediumText" : "mediumText")}</div></div></div>
@@ -648,7 +729,9 @@ function showHighScreen() {
 
 async function checkBank(sel) {
   const r = await api(`/api/clients/${CLIENT_ID}/bank-call-check`);
-  $(sel).innerHTML = `<div class="bank-answer fade-in">${esc(S.lang === "kk" ? r.kk : r.ru)}</div>`;
+  // the server prefixes its answer with a coloured-circle emoji; the app shows plain text
+  const text = String(S.lang === "kk" ? r.kk : r.ru).replace(/^[^\p{L}\p{N}«"]+/u, "");
+  $(sel).innerHTML = `<div class="bank-answer fade-in">${esc(text)}</div>`;
 }
 
 function dismissAlert(level) {
@@ -750,15 +833,42 @@ function bindTransferForm() {
   });
 }
 
+// How long the bank has known the account, in words.
+function knownFor(days) {
+  if (days == null) return "";
+  if (days < 30) return L(`счёт открыт ${days} дн. назад`, `шот ${days} күн бұрын ашылған`);
+  if (days < 365) return L(`известен банку ${Math.round(days / 30)} мес.`, `банкке ${Math.round(days / 30)} ай белгілі`);
+  const y = Math.floor(days / 365);
+  return L(`известен банку ${y} ${y === 1 ? "год" : y < 5 ? "года" : "лет"}`, `банкке ${y} жыл белгілі`);
+}
+
+// Digital profile of the recipient (BCC Fraud DNA). The bank already watches the account the money is going to;
+// the sender sees its reliability rating. A good rating stays one calm green line so nobody is bothered for
+// nothing; a bad one opens the full card: rating, the signs behind it and a plain warning. Only the rating and
+// the signs are shown — never the owner's operations.
 function recipBadge() {
   const d = S.recipCheck;
-  if (!d) return "";
+  if (!d || armed()) return "";   // a stranger is watching the screen: no warnings here, the family is warned
   const [kind, icon] = RECIP_KIND[d.level] || RECIP_KIND.unknown;
   const label = (RECIP_LABEL[S.lang] || RECIP_LABEL.ru)[d.level];
-  const score = d.score != null ? ` · ${t("risk")} ${d.score}/100` : "";
-  const ext = d.known && d.external ? L(" · карта другого банка, данные неполные", " · басқа банк картасы, дерек толық емес") : "";
   const reason = (S.lang === "kk" ? d.kk : d.ru) || d.ru;
-  return note(kind, `<b>${esc(label)}${score}</b><br><span style="opacity:.9">${esc(reason)}${ext}</span>`, icon, 'role="status" style="margin:10px 0 0"');
+  if (!d.known) return note("neutral", `<b>${esc(label)}</b><br>${esc(reason)}`, icon, 'role="status" style="margin:10px 0 0"');
+  const rating = Math.max(0, 100 - (d.score || 0));
+  const who = d.is_client ? L("клиент BCC", "BCC клиенті") : L("карта другого банка, данные неполные", "басқа банк картасы, дерек толық емес");
+  const meta = [who, knownFor(d.known_days)].filter(Boolean).join(" · ");
+  if (d.level === "safe") {
+    return note("ok", `<b>${esc(label)}</b> · ${t("rating")} ${rating}/100<br><span style="opacity:.9">${esc(reason)} · ${esc(meta)}</span>`, icon, 'role="status" style="margin:10px 0 0"');
+  }
+  const signs = [...new Set([reason, ...(d.signs || []).map((x) => (S.lang === "kk" ? x.kk : x.ru) || x.ru)])].slice(0, 3);
+  const danger = d.level === "danger";
+  return `<div class="rprofile ${kind}" role="${danger ? "alert" : "status"}">
+    <div class="rp-head"><span class="rp-ic">${ic(icon, 22)}</span><div class="min-w-0">
+      <div class="rp-title">${danger ? t("recipDanger") : esc(label)}</div>
+      <div class="rp-sub">${t("recipProfile")} · ${esc(d.bank)} ${esc(d.card)}</div></div></div>
+    <div class="rp-meter"><div class="rp-bar"><i style="width:${Math.max(5, rating)}%"></i></div><b class="num">${rating}/100</b></div>
+    <div class="rp-cap">${t("ratingFull")} · ${esc(meta)}</div>
+    <ul class="rp-signs">${signs.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
+    ${danger ? `<div class="rp-advice">${t("recipAdvice")}</div>` : ""}</div>`;
 }
 
 let recipTimer;
@@ -840,9 +950,9 @@ async function takeLoan(btn) {
 
 async function startCall(btn) {
   btn.disabled = true;
-  S.speakerOpen = true;
   const snap = await api("/api/calls", { body: { client_id: CLIENT_ID } });
   setCall(snap);
+  S.speakerOpen = true;  // after setCall: a brand-new call resets the flag, and the panel would need a second tap
   render();
 }
 
@@ -963,6 +1073,7 @@ function onEvent(type, d) {
     if (armed() && $("#overlay .danger-screen, #overlay .shake")) closeOverlay();  // hide alarms from the stranger
     updatePill();
     if (["home", "settings", "loan", "cash", "deposit"].includes(S.screen)) render();
+    else if (S.screen === "profile") loadProfile();
     else if (S.screen === "transfer") { readForm(); render(); }
     if (wasLang !== S.lang) render();
     return;
@@ -1021,6 +1132,6 @@ async function init() {
   const mine = calls.find((c) => c.client_id === CLIENT_ID);
   if (mine) { setCall(mine); S.dismissed[mine.call_id] = { medium: true, high: true }; }
   render();
-  connectWS(onEvent, (ok) => ($("#ws-dot").style.background = ok ? "#0d9f6e" : "#d8343a"));
+  connectWS(onEvent, (ok) => ($("#ws-dot").style.background = ok ? "var(--accent)" : "var(--danger)"));
 }
 init();
