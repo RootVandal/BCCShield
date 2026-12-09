@@ -106,6 +106,22 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="BCC Shield (демо)", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
+# Pages, scripts and styles carry no cache header of their own, so a browser that has been here before keeps old
+# copies for days (heuristic caching) and can pair a new page with an old script. «no-cache» = keep the copy, but
+# ask the server first (a cheap 304 by ETag). Fonts, vendor libraries and video never change: left as they are.
+_LONG_LIVED = ("/static/fonts/", "/static/vendor/", "/static/video/", "/static/css/fonts")
+
+
+@app.middleware("http")
+async def revalidate_pages_and_assets(request, call_next):
+    resp = await call_next(request)
+    path = request.url.path
+    is_asset = path.startswith("/static/") and not path.startswith(_LONG_LIVED)
+    is_page = resp.headers.get("content-type", "").startswith("text/html")
+    if (is_asset or is_page) and "cache-control" not in resp.headers:
+        resp.headers["Cache-Control"] = "no-cache"
+    return resp
+
 
 def page(name: str):
     return lambda: FileResponse(STATIC / name)
