@@ -15,6 +15,7 @@ from datetime import datetime, timedelta
 
 from sqlalchemy.orm import Session
 
+from app import ru
 from app.graph.scoring import DROP_THRESHOLD
 from app.models import Account, AntifraudSignal, Client, Loan, Transfer
 
@@ -151,7 +152,7 @@ def turnover_vs_income(c: MTCtx):
         return (24, f"Оборот {_tg(c.turnover)} при отсутствии подтверждённого дохода{age}",
                 f"Расталған табыссыз {_tg(c.turnover)} айналым", c.ids(c.out))
     if ratio >= 5:
-        return (22, f"Оборот в {ratio:.0f} раз больше подтверждённого дохода ({_tg(c.turnover)} против ~{_tg(decl)}/мес)",
+        return (22, f"Оборот в {ratio:.0f} {ru.times(ratio)} больше подтверждённого дохода ({_tg(c.turnover)} против ~{_tg(decl)}/мес)",
                 f"Айналым расталған табыстан {ratio:.0f} есе көп", c.ids(c.out))
     return None
 
@@ -219,7 +220,7 @@ def loan_then_forward(c: MTCtx):
         decl = c.declared_month
         if decl >= 1 and loan.amount >= 3 * decl:
             pts += 6
-            extra_ru.append(f"кредит в {loan.amount / decl:.0f} раза больше месячного дохода")
+            extra_ru.append(f"кредит в {loan.amount / decl:.0f} {ru.times(loan.amount / decl)} больше месячного дохода")
             extra_kk.append(f"несие айлық табыстан {loan.amount / decl:.0f} есе көп")
         tail_ru = (": " + ", ".join(extra_ru)) if extra_ru else ""
         tail_kk = (": " + ", ".join(extra_kk)) if extra_kk else ""

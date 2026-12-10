@@ -2,6 +2,7 @@
 from dataclasses import dataclass, field
 from datetime import datetime
 
+from app import ru
 from app.graph.scoring import DROP_THRESHOLD, LINKED_THRESHOLD
 from app.models import Account, CallSession, Client, Loan
 
@@ -85,7 +86,7 @@ def unusual_amount(c: Ctx):
     mean = sum(hs) / len(hs)
     if c.amount > max(p95, 3 * mean):
         x = c.amount / mean
-        return (15, f"Сумма нетипична: в {x:.0f} раз больше обычной", f"Сома әдеттегіден {x:.0f} есе көп")
+        return (15, f"Сумма нетипична: в {x:.0f} {ru.times(x)} больше обычной", f"Сома әдеттегіден {x:.0f} есе көп")
     return None
 
 
@@ -101,7 +102,7 @@ def night_time(c: Ctx):
 
 
 def _people(n: int) -> str:
-    return "человек" if n % 10 not in (2, 3, 4) or n % 100 in (12, 13, 14) else "человека"
+    return ru.people(n)
 
 
 def recipient_story(r: Account) -> tuple[str, str] | None:

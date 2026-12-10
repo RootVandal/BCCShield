@@ -54,6 +54,30 @@ function connectWS(onMessage, onStatus) {
   open();
 }
 
+// Russian number agreement. forms = [one, few, many]: plural(1,…)=one, plural(2,…)=few, plural(5,…)=many.
+// e.g. plural(n, ["раз","раза","раз"]), plural(n, ["человек","человека","человек"]).
+function plural(n, forms) {
+  const a = Math.abs(Math.round(n)) % 100, b = a % 10;
+  return forms[a > 10 && a < 20 ? 2 : b === 1 ? 0 : b >= 2 && b <= 4 ? 1 : 2];
+}
+const nplural = (n, forms) => `${n} ${plural(n, forms)}`;
+const times = (n) => plural(n, ["раз", "раза", "раз"]);           // «в 1 раз», «в 2 раза», «в 5 раз»
+const people = (n) => plural(n, ["человек", "человека", "человек"]);
+
+// Dative of a first name (RU), best-effort for the demo's names. Where the ending is ambiguous (soft sign,
+// final vowel) the name is left as is — a wrong case reads worse than the nominative.
+function dativeName(name) {
+  const n = String(name || "").trim();
+  if (!n) return n;
+  const last = n.slice(-1), low = n.toLowerCase();
+  if (low.endsWith("ия")) return n.slice(0, -1) + "и";      // Мария → Марии
+  if (last === "й") return n.slice(0, -1) + "ю";             // Сергей → Сергею
+  if (last === "я") return n.slice(0, -1) + "е";             // Илья → Илье
+  if (last === "а") return n.slice(0, -1) + "е";             // Динара → Динаре
+  if ("оеиуэюыё".includes(low.slice(-1)) || last === "ь") return n;  // Сауле, Асель — не склоняем
+  return n + "у";                                            // Айдар → Айдару, Руслан → Руслану
+}
+
 const fmt = (n) => Math.round(n).toLocaleString("ru-RU").replace(/,/g, " ") + " ₸";
 const fmtShort = (n) => n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1).replace(".", ",") + " млн ₸" : fmt(n);
 const pct = (x) => Math.round(x * 100) + "%";

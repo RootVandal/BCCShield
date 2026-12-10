@@ -15,6 +15,7 @@ Honest limit: against social engineering (the client acts on their own phone, in
 normal, so DNA leans on amount/recipient and works together with the call context. Against an account takeover
 (someone else logs in) device and time light up and DNA stops it on its own.
 """
+from app import ru
 from app.dna.profile import MIN_OPS
 
 
@@ -49,7 +50,7 @@ def _amount_row(prof: dict, amount: float) -> tuple[float, dict]:
     if med and amount > max(p95, 3 * med):
         ratio = amount / med
         prob = 0.6 if ratio >= 20 else 0.45 if ratio >= 10 else 0.3 if ratio >= 5 else 0.2
-        now_ru = f"{_tg(amount)} — в {ratio:.0f} раз больше обычной"
+        now_ru = f"{_tg(amount)} — в {ratio:.0f} {ru.times(ratio)} больше обычной"
         now_kk = f"{_tg(amount)} — әдеттегіден {ratio:.0f} есе көп"
     return prob, {"param": "amount", "param_ru": "Сумма", "param_kk": "Сома", "normal_ru": normal_ru,
                   "normal_kk": normal_kk, "now_ru": now_ru, "now_kk": now_kk}

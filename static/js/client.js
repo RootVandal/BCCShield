@@ -193,6 +193,10 @@ const REL_KK = { "сын": "ұлы", "дочь": "қызы", "внук": "нем
   "муж": "күйеуі", "жена": "әйелі", "друг": "досы", "другое": "басқа" };
 const relLabel = (r) => L(r, REL_KK[r] || r);
 const contactNames = () => activeContacts().map((c) => `${c.name} (${relLabel(c.relation)})`).join(", ");
+// «запрос Айдару (сын)» — RU dative for the name; KZ keeps the nominative (its dative needs vowel harmony)
+const contactNamesCase = () => S.lang === "ru"
+  ? activeContacts().map((c) => `${dativeName(c.name)} (${relLabel(c.relation)})`).join(", ")
+  : contactNames();
 const maskCard = (v) => { const d = String(v || "").replace(/\D/g, ""); return d.length >= 4 ? `•• ${d.slice(-4)}` : v; };
 
 // Own icon set (24px grid, stroke) — nothing is taken from any bank's app.
@@ -533,7 +537,7 @@ function renderProfile() {
       <div><span>${t("pAmount")}</span><b class="num">${fmt(pr.amount.median || 0)}<span style="color:var(--muted);font-weight:400"> · ${t("pUpTo")} ${fmt(pr.amount.p95 || 0)}</span></b></div>
       <div><span>${t("pTime")}</span><b class="num">${usualHours(pr.hours)}</b></div>
       <div><span>${t("pDevices")}</span><b>${(pr.devices || []).map((x) => esc(x.name)).join(", ") || "—"}</b></div>
-      <div><span>${t("pRecipients")}</span><b>${(pr.recipients || []).slice(0, 2).map((r) => `${esc(r.name.split(" ")[0])} · ${r.count} ${S.lang === "ru" && r.count % 10 >= 2 && r.count % 10 <= 4 && (r.count % 100 < 12 || r.count % 100 > 14) ? "раза" : t("pTimes")}`).join("<br>") || "—"}</b></div>
+      <div><span>${t("pRecipients")}</span><b>${(pr.recipients || []).slice(0, 2).map((r) => `${esc(r.name.split(" ")[0])} · ${r.count} ${S.lang === "ru" ? plural(r.count, ["раз", "раза", "раз"]) : t("pTimes")}`).join("<br>") || "—"}</b></div>
       <div><span>${t("pOps")}</span><b class="num">${pr.ops_count}</b></div></div>` : `<p class="h-text" style="margin:6px 0 10px">${t("pFew")}</p>`;
   return `${header(t("myProfile"), "settings")}<div class="page fade-in stack">
     <div class="rprofile hero ${level}" style="margin:0">
@@ -775,7 +779,7 @@ function showPaused(tx) {
   overlay(`<div class="overlay" role="dialog">
     <div class="hero-ic warn">${ic("hourglass", 34)}</div>
     <h2 class="h-title">${t(op ? "opPausedTitle" : "pausedTitle")}</h2>
-    ${toRelative ? `<p class="h-text">${t("pausedSent")} <b style="color:var(--text)">${esc(contactNames())}</b>.</p>` : ""}
+    ${toRelative ? `<p class="h-text">${t("pausedSent")} <b style="color:var(--text)">${esc(contactNamesCase())}</b>.</p>` : ""}
     <div class="card kv" style="margin-top:18px;padding:4px 16px"><div><span>${t("amount")}</span><b class="num">${fmt(tx.amount)}</b></div>
       <div><span>${op ? t("operation") : t("recipient")}</span><b>${op ? esc(tx.title) : `${esc(tx.to.bank)} ${esc(tx.to.card)}`}</b></div>
       <div><span>${t(op ? "opPausedCooling" : "pausedCooling")}</span><b class="num mono" id="cd">—</b></div></div>
@@ -891,11 +895,12 @@ function ratingMeter(rating, n) {
   const names = RATING_LEVELS[S.lang] || RATING_LEVELS.ru;
   return `<div class="rmeter ${lvlKind(n)} ${rating > 80 ? "full" : ""}" role="img" aria-label="${t("ratingFull")}: ${rating}/100, ${names[n]}">
     <div class="rm-bubble" style="left:min(calc(100% - 54px), max(96px, ${rating}%))">${lvlBadge(n, 20)}<b class="num">${rating}</b><span class="num">/100</span></div>
-    <div class="rm-bar"><i style="width:max(96px, ${rating}%)"></i><span class="rm-l">${L("Уровень", "Деңгей")} ${n}</span><span class="rm-r">${names[n]}</span></div></div>`;
+    <div class="rm-bar"><i style="width:max(96px, ${rating}%)"></i><span class="rm-l">${L("Надёжность", "Сенімділік")}</span><span class="rm-r">${names[n]}</span></div></div>`;
 }
 // One factor row. tag: "plus" (raises the rating) | "minus" (lowers it) | "" (no tag).
 function factorRow(icon, title, tag, text) {
-  const chip = tag ? `<span class="rf-tag ${tag}">${tag === "plus" ? L("ДОБАВЛЯЕТ", "ҚОСАДЫ") : L("СНИЖАЕТ", "ТӨМЕНДЕТЕДІ")}</span>` : "";
+  // on the reliability rating a risk sign LOWERS reliability — label it «риск», not the ambiguous «снижает»
+  const chip = tag ? `<span class="rf-tag ${tag}">${tag === "plus" ? L("надёжность", "сенімділік") : L("риск", "қауіп")}</span>` : "";
   return `<div class="rf"><span class="rf-ic">${ic(icon, 22)}</span><div class="min-w-0">${title ? `<div class="rf-t">${title}</div>` : ""}<div class="rf-d">${chip}${text}</div></div></div>`;
 }
 // What any reliability rating is built from — the same three groups for a recipient and for the client.
@@ -943,7 +948,7 @@ function recipBadge(inSheet = false) {
   const who = d.is_client ? L("клиент BCC", "BCC клиенті") : L("карта другого банка, данные неполные", "басқа банк картасы, дерек толық емес");
   const meta = [who, knownFor(d.known_days)].filter(Boolean).join(" · ");
   if (d.level === "safe") {
-    const body = `<span class="rsafe-badge">${lvlBadge(n, 26)}</span><span class="flex-1 min-w-0"><b>${esc(label)}</b> · ${t("rating")} <b class="num">${rating}/100</b><br><span class="rsafe-sub">${esc(reason)} · ${esc(meta)}</span></span>`;
+    const body = `<span class="rsafe-badge">${lvlBadge(n, 26)}</span><span class="flex-1 min-w-0"><b>${esc(label)}</b> · ${L("надёжность", "сенімділік")} <b class="num">${rating}/100</b><br><span class="rsafe-sub">${esc(reason)} · ${esc(meta)}</span></span>`;
     return inSheet ? `<div class="rsafe" role="status">${body}</div>`
       : `<button type="button" class="rsafe" onclick="showRatingInfo()" aria-label="${t("ratingFull")}">${body}${ic("chevron", 18)}</button>`;
   }
