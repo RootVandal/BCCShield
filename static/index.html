@@ -55,6 +55,14 @@
         </form>
       </nav>
 
+      <a class="qr-card" id="qr-card" href="/client?mode=phone" target="_blank" rel="noopener"
+         style="margin-top:22px;display:flex;align-items:center;gap:14px;padding:12px 14px;border-radius:16px;background:rgba(255,255,255,.05);border:1px solid var(--line-strong);text-decoration:none;max-width:300px;width:100%">
+        <span style="flex:none;width:92px;height:92px;border-radius:10px;background:#fff;display:grid;place-items:center;padding:6px">
+          <img id="qr-img" alt="QR-код на мобильную версию" width="80" height="80" style="display:block;width:80px;height:80px"></span>
+        <span style="text-align:left;min-width:0"><span style="display:block;font-size:13.5px;color:#e9e7e1">Открыть на телефоне</span>
+          <span style="display:block;font-size:11px;line-height:1.45;color:var(--faint);margin-top:3px">Наведите камеру телефона на код — откроется приложение клиента</span></span>
+      </a>
+
       <p class="mt-5 text-[11px] leading-[1.55] faint max-w-[290px]">
         Откройте клиента и нажмите «Сценарии» слева сверху (или клавишу S): пульт демо, шаги по порядку. <span class="link muted" id="reset" role="button" tabindex="0">Сбросить демо</span>
         · <a class="link muted" href="/video">Видео</a> · <a class="link muted" href="/pitch">Презентация</a> · <a class="link muted" href="/docs" target="_blank">API</a>.<br>Концепт для V ITU Hackathon 2026. Не является продуктом АО «Банк ЦентрКредит»; клиенты и операции вымышлены.
@@ -68,6 +76,9 @@
   <script src="/static/js/sand.js"></script>
   <script>
     document.querySelector(".role.primary .dot").innerHTML = SHIELD_DOT;
+    // QR to the installable phone app, generated offline by our own server (no external service)
+    (() => { const url = location.origin + "/client?mode=phone"; $("#qr-card").href = url;
+      $("#qr-img").src = "/api/qr?data=" + encodeURIComponent(url); })();
     startSand(document.getElementById("sand"));
     startGrainLogo(document.getElementById("logo"), { size: 96 });
     api("/api/config").then((c) => {

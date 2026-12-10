@@ -13,3 +13,5 @@ httpx==0.28.1
 pytest==9.2.0
 numpy==2.5.5
 scipy==1.18.1
+qrcode==8.2
+Pillow==13.0.0

@@ -144,6 +144,36 @@ def favicon():
     return FileResponse(STATIC / "favicon.svg", media_type="image/svg+xml")
 
 
+@app.get("/manifest.webmanifest", include_in_schema=False)
+def manifest():
+    return FileResponse(STATIC / "manifest.webmanifest", media_type="application/manifest+json")
+
+
+@app.get("/sw.js", include_in_schema=False)
+def service_worker():
+    # served from the root so its scope covers /client (a worker's scope is limited to its own path)
+    return FileResponse(STATIC / "sw.js", media_type="application/javascript",
+                        headers={"Service-Worker-Allowed": "/", "Cache-Control": "no-cache"})
+
+
+@app.get("/api/qr", include_in_schema=False)
+def qr(data: str):
+    """Offline QR code (SVG), generated in-process — no external service. The caller passes the absolute URL to
+    encode (e.g. the start page builds `<origin>/client?mode=phone`), so the code always points at this demo."""
+    from fastapi.responses import Response
+    import qrcode
+    import qrcode.image.svg
+
+    data = data.strip()[:512]
+    if not (data.startswith("http://") or data.startswith("https://")):
+        raise HTTPException(400, "data должен быть http(s)-ссылкой")
+    img = qrcode.make(data, image_factory=qrcode.image.svg.SvgPathImage, box_size=10, border=2)
+    from io import BytesIO
+    buf = BytesIO()
+    img.save(buf)
+    return Response(buf.getvalue(), media_type="image/svg+xml", headers={"Cache-Control": "no-cache"})
+
+
 def get_client(db: Session, client_id: int) -> Client:
     c = db.get(Client, client_id)
     if not c:

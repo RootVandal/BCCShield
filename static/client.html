@@ -3,9 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#f2f4f5">
+  <meta name="theme-color" content="#0d9f6e">
   <title>Клиент · BCC Shield (демо)</title>
   <link rel="icon" href="/static/favicon.svg">
+  <!-- PWA: /client?mode=phone can be installed to the home screen (manifest + service worker). -->
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/static/brand/icon-192.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="BCC Shield">
   <!-- ?v=… on our own css/js: a browser that has been here before must not pair a new page with an old script.
        Change the value whenever these files change. -->
   <link rel="stylesheet" href="/static/css/fonts.css">
@@ -82,6 +87,7 @@
   <script src="/static/js/sand.js"></script>
   <script src="/static/js/client.js?v=20261210a"></script>
   <script src="/static/js/demo.js?v=20261210a"></script>
+  <script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});</script>
   <p class="disclaimer">Концепт для V ITU Hackathon 2026. Не является продуктом АО «Банк ЦентрКредит». Все клиенты и операции вымышлены.</p>
 </body>
 </html>
