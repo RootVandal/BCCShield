@@ -53,7 +53,7 @@ kws.forEach((k, i) => {
   s.addShape(p.ShapeType.roundRect, { x: gx, y: 5.15, w: cw, h: 0.95, fill: { color: C.card }, line: { color: C.line, width: 1 }, rectRadius: 0.1 });
   text(s, k, { x: gx + 0.22, y: 5.15, w: cw - 0.44, h: 0.95, fontSize: 13.5, color: C.text, valign: "middle" });
 });
-text(s, "Команда <<НАЗВАНИЕ КОМАНДЫ>>", { x: M, y: H - 0.85, w: 7, h: 0.4, fontSize: 14, color: C.muted });
+text(s, "Команда «Anthropic»", { x: M, y: H - 0.85, w: 7, h: 0.4, fontSize: 14, color: C.muted });
 text(s, "bcc-shield.onrender.com", { x: W - M - 5, y: H - 0.85, w: 5, h: 0.4, fontSize: 14, color: C.green, align: "right", fontFace: "Consolas" });
 s.addNotes("Здравствуйте. Мы — BCC Shield. Мошенник звонит «из банка» и уговаривает пенсионера самого перевести деньги. Мы подключаем к этому моменту семью — ещё до перевода — и добавляем Fraud DNA, который ловит дропов и захват аккаунта.");
 
@@ -273,7 +273,7 @@ logo(s, M, 0.9, 0.85);
 text(s, "BCC Shield", { x: M + 1.1, y: 1.0, w: 8, h: 0.7, fontSize: 24, bold: true, color: C.text, valign: "middle" });
 text(s, "Спасибо", { x: M, y: 2.9, w: 11, h: 1.6, fontFace: HEAD, fontSize: 88, bold: true, color: C.text });
 text(s, "Семья успевает остановить мошенника — ещё до перевода.", { x: M, y: 4.7, w: 10, h: 0.6, fontSize: 22, color: C.muted });
-text(s, "Команда <<НАЗВАНИЕ КОМАНДЫ>>", { x: M, y: H - 0.95, w: 7, h: 0.4, fontSize: 15, color: C.muted });
+text(s, "Команда «Anthropic»", { x: M, y: H - 0.95, w: 7, h: 0.4, fontSize: 15, color: C.muted });
 text(s, "bcc-shield.onrender.com  ·  @BCCshieldbot", { x: W - M - 6, y: H - 0.95, w: 6, h: 0.4, fontSize: 14, color: C.green, align: "right", fontFace: "Consolas" });
 s.addImage({ path: "static/pitch/qr-demo.png", x: W - M - 1.5, y: 1.0, w: 1.5, h: 1.5 });
 s.addNotes("Спасибо. Главная мысль: семья успевает остановить мошенника ещё до перевода. Готовы ответить на вопросы.");
