@@ -1,4 +1,4 @@
-"""BCC Fraud DNA — the aggregator that brings the two layers into one picture.
+"""Fraud DNA — the aggregator that brings the two layers into one picture.
 
 - «Почерк» (app/dna/handwriting.py): how the client is acting right now vs their own norm — operation-level,
   victim protection. Re-exported here as `assess` so the risk engine and the old /dna behaviour keep working.

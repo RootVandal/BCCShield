@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Установка BCC Shield на Linux-сервер: Docker, если есть, иначе venv + systemd.
+# Установка TrustLink на Linux-сервер: Docker, если есть, иначе venv + systemd.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 APP_DIR="$(pwd)"
@@ -19,7 +19,7 @@ else
   .venv/bin/pip install -q -r requirements.txt
   sudo tee /etc/systemd/system/bcc-shield.service >/dev/null <<UNIT
 [Unit]
-Description=BCC Shield demo
+Description=TrustLink demo
 After=network.target
 
 [Service]

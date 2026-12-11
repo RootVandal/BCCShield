@@ -1,4 +1,4 @@
-"""BCC Fraud DNA — layer «Почерк» (handwriting): compare one operation with the client's profile, dimension by
+"""Fraud DNA — layer «Почерк» (handwriting): compare one operation with the client's profile, dimension by
 dimension. Victim-protection layer: is the person acting like themselves, or under pressure / is it not them.
 
 Each dimension yields a deviation probability (0..1) and a plain-language explanation in RU and KZ, in the same

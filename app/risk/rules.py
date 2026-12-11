@@ -23,11 +23,11 @@ class Ctx:
     kind: str = "transfer"            # transfer / cash / deposit
     telecom: bool = False             # the mobile operator reported a suspicious call right now
     call_scheme: str | None = None    # scheme recognised in the current call (context for the relative)
-    dna: dict | None = None           # BCC Fraud DNA assessment of this operation (app/dna/scoring.py)
+    dna: dict | None = None           # Fraud DNA assessment of this operation (app/dna/scoring.py)
     has_profile: bool = False         # the client has a usable behaviour profile (personal time replaces night_time)
     device_id: str | None = None      # device the operation came from (for learning the profile after completion)
     screens: list[str] = field(default_factory=list)
-    recipient_trail: int | None = None  # recipient's BCC Fraud DNA money-trail index, if the recipient is a BCC client
+    recipient_trail: int | None = None  # recipient's Fraud DNA money-trail index, if the recipient is a BCC client
 
 
 # what the operation is called in reasons: (ru, kk)
@@ -91,7 +91,7 @@ def unusual_amount(c: Ctx):
 
 
 def night_time(c: Ctx):
-    # Personalised by BCC Fraud DNA: when the client has a behaviour profile, the unusual-hour signal comes from
+    # Personalised by Fraud DNA: when the client has a behaviour profile, the unusual-hour signal comes from
     # their own daily rhythm (dna, the "time" dimension), not a fixed 00:00–06:00 window. The global rule stays
     # only as a fallback for clients without enough history.
     if c.has_profile:
@@ -142,7 +142,7 @@ def risky_recipient(c: Ctx):
 
 
 def recipient_trail(c: Ctx):
-    """BCC Fraud DNA «Денежный след» of the recipient: a BCC client whose account behaves like a drop/transit."""
+    """Fraud DNA «Денежный след» of the recipient: a BCC client whose account behaves like a drop/transit."""
     if c.kind != "transfer" or not c.recipient_trail or c.recipient_trail < 55:
         return None
     return (20, f"Получатель — клиент БЦК с высоким «денежным следом» ({c.recipient_trail}/100): счёт используется как транзитный/дроп",

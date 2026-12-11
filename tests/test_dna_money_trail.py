@@ -1,4 +1,4 @@
-"""BCC Fraud DNA — «Денежный след»: a test per scenario and per legitimate case, role combinations,
+"""Fraud DNA — «Денежный след»: a test per scenario and per legitimate case, role combinations,
 determinism, no-OpenAI operation, and that protected attributes never move the score."""
 import asyncio
 

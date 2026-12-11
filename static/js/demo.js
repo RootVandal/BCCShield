@@ -93,7 +93,7 @@ function renderDemo() {
       <span class="n-score ${n.cls}">${n.score}</span></button>`).join("")}
     <p class="mt-4 text-[12px] faint">Число справа — рейтинг надёжности из 100 на чистом демо; после сценариев он может стать ниже. Свой рейтинг Сауле — аватар на главной.</p>`;
   el.innerHTML = `
-    <div class="side-head"><img src="/static/brand/logo.svg" alt="" width="24" height="24"><span class="text-[13px]">BCC Shield (демо) · пульт ведущего</span>
+    <div class="side-head"><img src="/static/brand/logo.svg" alt="" width="24" height="24"><span class="text-[13px]">TrustLink (демо) · пульт ведущего</span>
       <button class="side-close" type="button" onclick="togglePanel(false)" aria-label="Скрыть пульт"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
     <div class="side-tabs" role="tablist"><button type="button" role="tab" class="${DEMO.tab === "steps" ? "on" : ""}" onclick="setPanelTab('steps')">Сценарии</button>
       <button type="button" role="tab" class="${DEMO.tab === "numbers" ? "on" : ""}" onclick="setPanelTab('numbers')">Номера для рейтинга</button></div>

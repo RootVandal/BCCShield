@@ -46,7 +46,7 @@ def build_ctx(db: Session, client: Client, from_acc: Account, to_acc: Account, a
 
 def assess_dna(db: Session, client: Client, to_acc: Account, amount: float, behavior: dict,
                known_recipient: bool, kind: str, now: datetime) -> dict:
-    """BCC Fraud DNA: score this operation against the client's behaviour profile (device/time/amount/…)."""
+    """Fraud DNA: score this operation against the client's behaviour profile (device/time/amount/…)."""
     prof = dna_profile.as_dict(db, dna_profile.get(db, client.id))
     device_id = behavior.get("device_id") or client.device_id
     hour = behavior.get("hour")
@@ -85,7 +85,7 @@ def evaluate(ctx: Ctx) -> dict:
             pts, ru, kk = res
             reasons.append({"code": code, "points": pts, "ru": ru, "kk": kk})
     score = min(100, sum(r["points"] for r in reasons))
-    # BCC Fraud DNA: an independent signal. For transfers it combines with the rule score as independent
+    # Fraud DNA: an independent signal. For transfers it combines with the rule score as independent
     # probabilities — 1 − (1 − a)(1 − b) — the same way the call's context and speech risks combine. Only the
     # device / personal-time / navigation part feeds the score; amount and recipient are already scored by rules.
     dna = ctx.dna or {}

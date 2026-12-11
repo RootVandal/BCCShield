@@ -18,7 +18,7 @@ const RULE_RU = { call_risk: "Звонок", recent_loan: "Кредит → пе
   protection_mode: "Режим защиты", telecom_signal: "Сигнал оператора", remote_app: "Удалённый доступ", cash_out: "Снятие наличных", deposit_early: "Закрытие депозита", recipient_trail: "Денежный след получателя",
   family_amount: "Правило семьи: сумма", family_new: "Правило семьи: новый получатель", answer_on_call: "Ответ: идёт звонок", answer_safe_account: "Ответ: «безопасный счёт»", answer_impersonation: "Ответ: «банк/полиция»", shield_off: "Щит выключен", dna: "Цифровой почерк" };
 
-// ---------- BCC Fraud DNA ------------------------------------------------------------------------------
+// ---------- Fraud DNA ------------------------------------------------------------------------------
 // Table: parameter / usual / now / anomaly. Used both in the transfer report and the "Цифровой почерк" tab.
 function dnaTable(dna) {
   if (!dna || !dna.rows?.length) return "";

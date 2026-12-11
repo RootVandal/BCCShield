@@ -4,7 +4,7 @@ from app.graph import scoring
 from app.graph.generator import generate
 from app.models import Client
 
-# BCC Fraud DNA: one known device per demo client (in production the bank app fingerprints the device). Saule's is
+# Fraud DNA: one known device per demo client (in production the bank app fingerprints the device). Saule's is
 # the phone she always uses, so the "account takeover" demo (a new device at night) stands out against it.
 SEED_DEVICES = {1: {"device_id": "iphone-saule", "name": "iPhone Сауле"}}
 

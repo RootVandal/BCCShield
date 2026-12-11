@@ -1,10 +1,10 @@
-// Hackathon defence deck for BCC Shield — 16:9, dark premium, brand green. Run: node build_pptx.js
+// Hackathon defence deck for TrustLink — 16:9, dark premium, brand green. Run: node build_pptx.js
 const pptxgen = require("pptxgenjs");
 const p = new pptxgen();
 p.defineLayout({ name: "W", width: 13.333, height: 7.5 });
 p.layout = "W";
-p.author = "BCC Shield";
-p.title = "BCC Shield — защита пенсионеров от телефонных мошенников";
+p.author = "TrustLink";
+p.title = "TrustLink — защита пенсионеров от телефонных мошенников";
 
 const W = 13.333, H = 7.5, M = 0.7;
 const C = {
@@ -44,7 +44,7 @@ function stat(s, x, y, w, num, label, color) {
 let s = p.addSlide(); bg(s);
 logo(s, M, 0.7, 0.9);
 text(s, "V ITU Hackathon 2026  ·  кейс Банка ЦентрКредит", { x: M + 1.15, y: 0.92, w: 9, h: 0.4, fontSize: 14, color: C.green, bold: true });
-text(s, "BCC Shield", { x: M, y: 2.5, w: 11.5, h: 1.5, fontFace: HEAD, fontSize: 76, bold: true, color: C.text, margin: 0 });
+text(s, "TrustLink", { x: M, y: 2.5, w: 11.5, h: 1.5, fontFace: HEAD, fontSize: 76, bold: true, color: C.text, margin: 0 });
 text(s, "Семейная защита пенсионеров от телефонных мошенников", { x: M, y: 4.0, w: 11, h: 0.8, fontSize: 24, color: C.muted });
 // three keyword chips
 const kws = ["Подключает семью до перевода", "Рейтинг получателя ещё до перевода", "Fraud DNA: почерк + денежный след"];
@@ -55,7 +55,7 @@ kws.forEach((k, i) => {
 });
 text(s, "Команда «Anthropic»", { x: M, y: H - 0.85, w: 7, h: 0.4, fontSize: 14, color: C.muted });
 text(s, "bcc-shield.onrender.com", { x: W - M - 5, y: H - 0.85, w: 5, h: 0.4, fontSize: 14, color: C.green, align: "right", fontFace: "Consolas" });
-s.addNotes("Здравствуйте. Мы — BCC Shield. Мошенник звонит «из банка» и уговаривает пенсионера самого перевести деньги. Мы подключаем к этому моменту семью — ещё до перевода — и добавляем Fraud DNA, который ловит дропов и захват аккаунта.");
+s.addNotes("Здравствуйте. Мы — TrustLink. Мошенник звонит «из банка» и уговаривает пенсионера самого перевести деньги. Мы подключаем к этому моменту семью — ещё до перевода — и добавляем Fraud DNA, который ловит дропов и захват аккаунта.");
 
 // ---------- 2. Problem ----------
 s = p.addSlide(); bg(s);
@@ -72,7 +72,7 @@ s.addNotes("45 млрд тенге за год, и в 98% случаев чел�
 // ---------- 3. Idea / Solution ----------
 s = p.addSlide(); bg(s);
 eyebrow(s, "Идея");
-title(s, "Мошенник уговаривает одного. BCC Shield подключает семью.", { size: 30, h: 1.0 });
+title(s, "Мошенник уговаривает одного. TrustLink подключает семью.", { size: 30, h: 1.0 });
 const pil = [
   ["01", "Видит звонок", "Незнакомый номер, 12 минут. Без записи разговора — iOS CallKit / Android."],
   ["02", "Останавливает деньги", "Перевод, кредит, наличные и закрытие депозита ждут решения семьи."],
@@ -120,7 +120,7 @@ s.addNotes("Пять шагов. Ключевой — пауза: деньги �
 
 // ---------- 5. Fraud DNA ----------
 s = p.addSlide(); bg(s);
-eyebrow(s, "Новое: BCC Fraud DNA");
+eyebrow(s, "Новое: Fraud DNA");
 title(s, "Два слоя: как клиент действует и куда идут деньги", { size: 30 });
 card(s, M, 2.35, 5.3, 1.35);
 text(s, "Почерк", { x: M + 0.25, y: 2.5, w: 5, h: 0.4, fontSize: 17, bold: true, color: C.text });
@@ -162,7 +162,7 @@ const rows = [
 const tx = M, ty = 2.5, c0 = 3.0, c1 = 4.2, c2 = W - 2 * M - c0 - c1;
 text(s, "", { x: tx, y: ty, w: c0, h: 0.4 });
 text(s, "KASPI · С ОКТЯБРЯ 2025", { x: tx + c0, y: ty, w: c1, h: 0.4, fontFace: "Consolas", fontSize: 12, color: C.faint, bold: true });
-text(s, "BCC SHIELD", { x: tx + c0 + c1, y: ty, w: c2, h: 0.4, fontFace: "Consolas", fontSize: 12, color: C.green, bold: true });
+text(s, "TRUSTLINK", { x: tx + c0 + c1, y: ty, w: c2, h: 0.4, fontFace: "Consolas", fontSize: 12, color: C.green, bold: true });
 rows.forEach((r, i) => {
   const y = ty + 0.55 + i * 1.05;
   s.addShape(p.ShapeType.line, { x: tx, y: y - 0.1, w: W - 2 * M, h: 0, line: { color: C.line, width: 1 } });
@@ -246,7 +246,7 @@ s.addNotes("Демо живое — можно отсканировать QR и 
 // ---------- 10. Thanks ----------
 s = p.addSlide(); bg(s);
 logo(s, M, 0.9, 0.85);
-text(s, "BCC Shield", { x: M + 1.1, y: 1.0, w: 8, h: 0.7, fontSize: 24, bold: true, color: C.text, valign: "middle" });
+text(s, "TrustLink", { x: M + 1.1, y: 1.0, w: 8, h: 0.7, fontSize: 24, bold: true, color: C.text, valign: "middle" });
 text(s, "Спасибо", { x: M, y: 2.9, w: 11, h: 1.6, fontFace: HEAD, fontSize: 88, bold: true, color: C.text });
 text(s, "Семья успевает остановить мошенника — ещё до перевода.", { x: M, y: 4.7, w: 10, h: 0.6, fontSize: 22, color: C.muted });
 text(s, "Команда «Anthropic»", { x: M, y: H - 0.95, w: 7, h: 0.4, fontSize: 15, color: C.muted });
@@ -254,4 +254,4 @@ text(s, "bcc-shield.onrender.com  ·  @BCCshieldbot", { x: W - M - 6, y: H - 0.9
 s.addImage({ path: "static/pitch/qr-demo.png", x: W - M - 1.5, y: 1.0, w: 1.5, h: 1.5 });
 s.addNotes("Спасибо. Главная мысль: семья успевает остановить мошенника ещё до перевода. Готовы ответить на вопросы.");
 
-p.writeFile({ fileName: "static/pitch/BCC_Shield_pitch.pptx" }).then((f) => console.log("written", f));
+p.writeFile({ fileName: "static/pitch/TrustLink_pitch.pptx" }).then((f) => console.log("written", f));

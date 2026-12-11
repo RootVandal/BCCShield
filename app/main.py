@@ -97,7 +97,7 @@ async def lifespan(app: FastAPI):
     if settings.background_activity:
         tasks.append(asyncio.create_task(background_activity()))
     bot_task = await telegram_bot.start()
-    log.info("BCC Shield (демо): http://localhost:%s  | LLM/STT: %s | Telegram: %s", settings.port,
+    log.info("TrustLink (демо): http://localhost:%s  | LLM/STT: %s | Telegram: %s", settings.port,
              "on" if settings.llm_enabled else "off (keywords only)", "on" if bot_task else "off")
     yield
     for t in tasks:
@@ -105,7 +105,7 @@ async def lifespan(app: FastAPI):
     await telegram_bot.stop(bot_task)
 
 
-app = FastAPI(title="BCC Shield (демо)", lifespan=lifespan)
+app = FastAPI(title="TrustLink (демо)", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 # Pages, scripts and styles carry no cache header of their own, so a browser that has been here before keeps old
@@ -523,7 +523,7 @@ async def telecom_signal(client_id: int, body: TelecomSignalIn | None = None, db
 
 @app.post("/api/clients/{client_id}/session", dependencies=[Depends(check_admin)])
 async def new_session(client_id: int, body: SessionIn, db: Session = Depends(get_db)):
-    """Demo stub for BCC Fraud DNA: the client's bank app reports a login from a device at a given hour. Used to
+    """Demo stub for Fraud DNA: the client's bank app reports a login from a device at a given hour. Used to
     stage an account takeover (a new device at night) without a phone call. In production the device fingerprint
     and the clock come from the app itself."""
     c = get_client(db, client_id)
@@ -558,7 +558,7 @@ dna_feedback: list[dict] = []  # analyst feedback log (does not change the model
 
 @app.get("/api/clients/{client_id}/dna")
 def client_dna(client_id: int, db: Session = Depends(get_db)):
-    """Unified BCC Fraud DNA card: both layers («Почерк» + «Денежный след»), likely role and the profile.
+    """Unified Fraud DNA card: both layers («Почерк» + «Денежный след»), likely role and the profile.
     Backwards-compatible: the old fields (profile, last_transfer, device_id, session_hour) are still present."""
     c = get_client(db, client_id)
     last = _last_real_transfer(db, c)
@@ -615,7 +615,7 @@ def client_dna_feedback(client_id: int, body: DnaFeedbackIn, db: Session = Depen
 
 @app.get("/api/transfers/{transfer_id}/dna")
 def transfer_dna(transfer_id: int, db: Session = Depends(get_db)):
-    """The BCC Fraud DNA table of one operation: parameter / usual / now / anomaly."""
+    """The Fraud DNA table of one operation: parameter / usual / now / anomaly."""
     t = db.get(Transfer, transfer_id) or bad_request(ValueError("Перевод не найден"))
     return (t.context or {}).get("dna") or {"enough_history": False, "rows": [], "index": None,
                                             "note": {"ru": "Нет данных цифрового почерка для этой операции",

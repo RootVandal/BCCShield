@@ -25,7 +25,7 @@ class Client(Base):
     telecom_alert_until: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     # a remote-access app (AnyDesk, RustDesk…) is running on the phone: the bank app sees it, no audio involved
     remote_app: Mapped[str | None] = mapped_column(String(24), nullable=True)
-    # BCC Fraud DNA: the device the client is operating from right now and, for the demo, a forced session hour.
+    # Fraud DNA: the device the client is operating from right now and, for the demo, a forced session hour.
     # In production these come from the bank app (device fingerprint) and the real clock; here the presenter can
     # simulate a login from a new device at an unusual hour (see POST /api/clients/{id}/session).
     device_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
@@ -125,7 +125,7 @@ class CallSession(Base):
 
 
 class BehaviorProfile(Base):
-    """BCC Fraud DNA: one row per client — the normal "financial handwriting" learnt from their own history.
+    """Fraud DNA: one row per client — the normal "financial handwriting" learnt from their own history.
 
     Every completed, non-rejected, non-decoy operation updates it (app/dna/profile.py). Rejected-by-family,
     decoy and fraud operations never enter the profile, so the scammer cannot teach the bank his own pattern.

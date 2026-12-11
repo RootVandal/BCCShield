@@ -1,4 +1,4 @@
-"""BCC Fraud DNA — layer «Денежный след» (money trail): where the client's money comes from and goes.
+"""Fraud DNA — layer «Денежный след» (money trail): where the client's money comes from and goes.
 
 Account-level view: income sources, in/out flows, transit time, turnover vs declared income, and the drop-graph
 signals already computed in app/graph/scoring.py (PageRank, Louvain community, links to caught cards). On top of

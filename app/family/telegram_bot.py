@@ -99,7 +99,7 @@ async def start():
                     await message.answer(f"Вы доверенное лицо: {names}.\nСюда приходят переводы и запросы на подтверждение.",
                                          reply_markup=app_markup())
                 else:
-                    await message.answer("BCC Shield — семейная защита переводов.\nЧтобы стать доверенным лицом, откройте "
+                    await message.answer("TrustLink — семейная защита переводов.\nЧтобы стать доверенным лицом, откройте "
                                          "приглашение из приложения близкого человека (или отправьте /start КОД).")
                 return
             tc, err = linking.find_invite(db, chat, code)

@@ -50,7 +50,7 @@ const T = {
     phoneHow: "Это видит любое приложение через iOS CallKit и Android: факт звонка, длительность и есть ли номер в контактах. Без микрофона и записи разговора.",
     ctxRisk: "Риск по контексту", demoPhone: "Демо: что сообщает телефон", demoUnknown: "Незнакомый номер · идёт 12 мин",
     demoHidden: "Скрытый номер · 3 мин", demoSon: "Звонит сын", demoRemote: "Открыт AnyDesk", demoHang: "Положить трубку",
-    speakerTitle: "Проверить разговор на громкой связи", speakerNote: "По желанию клиента: включите громкую связь, и BCC Shield разберёт фразы звонящего. Это дополнительный сигнал, щит работает и без него.",
+    speakerTitle: "Проверить разговор на громкой связи", speakerNote: "По желанию клиента: включите громкую связь, и TrustLink разберёт фразы звонящего. Это дополнительный сигнал, щит работает и без него.",
     speakerStart: "Проверить разговор", phoneMediumTitle: "Осторожно: подозрительный звонок",
     phoneMediumText: "Если звонящий просит перевести деньги, взять кредит, назвать код или установить приложение — это мошенники. Банк так не делает.",
     phoneHighTitle: "СТОП. Похоже, вам звонят мошенники", min: "мин", unknownNum: "Неизвестный номер", hiddenNum: "Скрытый номер",
@@ -105,7 +105,7 @@ const T = {
     phoneHow: "Мұны кез келген қосымша iOS CallKit және Android арқылы көреді: қоңырау фактісі, ұзақтығы және нөмір контактілерде бар ма. Микрофонсыз және жазбасыз.",
     ctxRisk: "Контекст бойынша қауіп", demoPhone: "Демо: телефон не хабарлайды", demoUnknown: "Бейтаныс нөмір · 12 мин",
     demoHidden: "Жасырын нөмір · 3 мин", demoSon: "Ұлы қоңырау шалуда", demoRemote: "AnyDesk ашық", demoHang: "Тұтқаны қою",
-    speakerTitle: "Қатты дауыстағы әңгімені тексеру", speakerNote: "Клиенттің қалауы бойынша: қатты дауысты қосыңыз, BCC Shield қоңырау шалушының сөздерін талдайды. Бұл қосымша сигнал, қалқан онсыз да жұмыс істейді.",
+    speakerTitle: "Қатты дауыстағы әңгімені тексеру", speakerNote: "Клиенттің қалауы бойынша: қатты дауысты қосыңыз, TrustLink қоңырау шалушының сөздерін талдайды. Бұл қосымша сигнал, қалқан онсыз да жұмыс істейді.",
     speakerStart: "Әңгімені тексеру", phoneMediumTitle: "Абайлаңыз: күдікті қоңырау",
     phoneMediumText: "Қоңырау шалушы ақша аударуды, несие алуды, кодты айтуды немесе қосымша орнатуды сұраса — бұл алаяқтар. Банк олай істемейді.",
     phoneHighTitle: "ТОҚТА. Сізге алаяқтар қоңырау шалып жатқан сияқты", min: "мин", unknownNum: "Белгісіз нөмір", hiddenNum: "Жасырын нөмір",
@@ -153,7 +153,7 @@ const S = {
   pending: null,           // transfer currently shown in paused overlay
   form: { mode: "card", bank: "Kaspi", card: "", phone: "", amount: "", pasted: false, openedAt: Date.now() },
   mic: { on: false, rec: null, stream: null },
-  navTrail: ["home"],          // BCC Fraud DNA: the screens visited before the operation
+  navTrail: ["home"],          // Fraud DNA: the screens visited before the operation
   recipCheck: null,            // Fraud DNA rating of the recipient being entered
 };
 // /client?mode=phone — the app alone on a real phone: no frame, no presenter panel.
@@ -175,7 +175,7 @@ const themeToggle = () => `<div class="seg" role="group" aria-label="${L("Тем
 applyTheme();
 if (PHONE_MODE) document.body.classList.add("mode-phone");
 
-// Recipient safety rating shown while entering a transfer (BCC Fraud DNA «Денежный след» of the destination).
+// Recipient safety rating shown while entering a transfer (Fraud DNA «Денежный след» of the destination).
 const RECIP_LABEL = {
   ru: { safe: "Получатель проверен", caution: "Будьте внимательны", danger: "Высокий риск получателя", unknown: "Новый счёт" },
   kk: { safe: "Алушы тексерілген", caution: "Абай болыңыз", danger: "Алушының қаупі жоғары", unknown: "Жаңа шот" },
@@ -298,12 +298,12 @@ function renderHome() {
     ${c.telecom_alert && !hidden ? note("danger", t("telecom"), "signal", 'role="alert"') : ""}
     ${c.protection_mode === "on" && !hidden ? `<button class="note danger" onclick="go('settings')"><span class="note-ic">${ic("shield", 18)}</span><div>${t("protectionOn")}: <b>${esc(contactNames() || "—")}</b></div></button>` : ""}
     <div class="bankcard">
-      <div class="bc-top"><span>${t("balance")}</span><span class="bc-brand mono">BCC Shield</span></div>
+      <div class="bc-top"><span>${t("balance")}</span><span class="bc-brand mono">TrustLink</span></div>
       <div class="bc-sum num">${fmt(shownBalance())}</div>
       ${c.frozen > 0 ? `<div class="bc-sub hold"><span class="num">${fmt(c.frozen)}</span> ${t("frozen")}</div>` : ""}
       ${c.deposit > 0 ? `<div class="bc-sub">${t("depositTitle")}: <span class="num">${fmt(c.deposit)}</span></div>` : ""}
       <div class="bc-foot"><span class="mono">${esc(c.card)}</span>
-        <span class="bc-state ${c.shield_enabled ? "" : "off"}"><i class="bc-dot">${ic(c.shield_enabled ? "check" : "cross", 11)}</i>${c.shield_enabled ? "Shield" : "Shield off"}</span></div>
+        <span class="bc-state ${c.shield_enabled ? "" : "off"}"><i class="bc-dot">${ic(c.shield_enabled ? "check" : "cross", 11)}</i>${c.shield_enabled ? L("Защищено", "Қорғалған") : L("Защита выкл.", "Қорғау өшірулі")}</span></div>
     </div>
     <button class="shield-banner ${c.shield_enabled ? "" : "off"}" onclick="go('settings')">
       <span class="sb-ic">${ic(c.shield_enabled ? "shieldCheck" : "shield", 22)}</span>
@@ -509,7 +509,7 @@ function renderHistory() {
   return `${header(t("history"))}<div class="page fade-in"><div class="list">${S.transfers.map(txRow).join("") || `<p class="empty">—</p>`}</div></div>`;
 }
 
-// «Мой цифровой профиль»: what the bank compares every operation with (BCC Fraud DNA «Почерк») and the
+// «Мой цифровой профиль»: what the bank compares every operation with (Fraud DNA «Почерк») and the
 // client's own reliability rating — the same number other people see when they send this client money.
 async function loadProfile() {
   try { S.dna = await api(`/api/clients/${CLIENT_ID}/dna`); } catch (_) { S.dna = null; }
@@ -661,7 +661,7 @@ function renderTabs() {
   const cur = { addContact: "settings", profile: "settings", loan: "home", cash: "home", deposit: "home" }[S.screen] || S.screen;
   $("#tabbar").innerHTML = TABS.map(([scr, icon, key]) => `<button class="tab ${cur === scr ? "on" : ""}" onclick="go('${scr}')" ${cur === scr ? 'aria-current="page"' : ""}>
     <span class="tab-ic">${ic(icon, 23)}${scr === "call" && S.call ? '<i class="live"></i>' : ""}</span><span>${t(key)}</span></button>`).join("");
-  $("#demo-tag").innerHTML = `<img src="/static/brand/logo.svg" alt="" width="12" height="12"><b>BCC Shield</b> · ${t("demoTag")}`;
+  $("#demo-tag").innerHTML = `<img src="/static/brand/logo.svg" alt="" width="12" height="12"><b>TrustLink</b> · ${t("demoTag")}`;
   document.documentElement.lang = S.lang === "kk" ? "kk" : "ru";
 }
 
@@ -774,7 +774,7 @@ function showPaused(tx) {
   S.pending = tx;
   const toRelative = tx.status === "pending_relative";
   const op = tx.kind && tx.kind !== "transfer";
-  // BCC Fraud DNA: when the operation does not look like the client (new device, unusual hour, amount), say so first
+  // Fraud DNA: when the operation does not look like the client (new device, unusual hour, amount), say so first
   const dna = (tx.reasons || []).find((r) => r.code === "dna" && r.points > 0);
   overlay(`<div class="overlay" role="dialog">
     <div class="hero-ic warn">${ic("hourglass", 34)}</div>
@@ -933,7 +933,7 @@ function showRatingInfo(who = "recipient") {
     <button class="btn btn-accent btn-block btn-lg" onclick="closeOverlay()">${ic("check", 18)} ${L("Понятно", "Түсінікті")}</button></div>`);
 }
 
-// Digital profile of the recipient (BCC Fraud DNA). The bank already watches the account the money is going to;
+// Digital profile of the recipient (Fraud DNA). The bank already watches the account the money is going to;
 // the sender sees its reliability rating. A good rating stays one calm green line so nobody is bothered for
 // nothing; a bad one opens the full card: rating, the signs behind it and a plain warning. Only the rating and
 // the signs are shown — never the owner's operations. `inSheet`: inside the confirmation sheet (no «how» link).
@@ -1011,7 +1011,7 @@ async function submitTransfer(prev, answered = false) {
   } else if (answered) {
     body = { ...body, answers: Object.fromEntries(Object.entries(S.answers || {}).map(([k, v]) => [k, !!v])) };
   }
-  // BCC Fraud DNA: tell the bank which device and screen path this operation came from.
+  // Fraud DNA: tell the bank which device and screen path this operation came from.
   body.behavior = { device_id: deviceId(), screens: S.navTrail.slice(-5), ...(body.behavior || {}) };
   const btn = $("#send-btn");
   if (btn) btn.disabled = true;
@@ -1076,7 +1076,7 @@ async function remoteApp(app) {
   await api(`/api/clients/${CLIENT_ID}/remote-access`, { body: { app } });
 }
 
-// BCC Fraud DNA demo: stage a login from a device at a given hour (requires the presenter's admin key).
+// Fraud DNA demo: stage a login from a device at a given hour (requires the presenter's admin key).
 async function newSession(device, name, hour) {
   await api(`/api/clients/${CLIENT_ID}/session`, { body: { device, name, hour } });
   S.client = await api(`/api/clients/${CLIENT_ID}`);

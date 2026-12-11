@@ -1,4 +1,4 @@
-/* BCC Shield client app — light banking theme «по мотивам» мобильного приложения банка.
+/* TrustLink client app — light banking theme «по мотивам» мобильного приложения банка.
    Everything is scoped to .bcc (the phone), so /relative, /analyst and the presenter panel keep the dark theme.
    The existing components (btn, card, chip, pill, input, seg, switch) read CSS variables, so re-declaring the
    variables here re-skins them; the rest of the file is layout for the new screens. No images, no remote fonts. */

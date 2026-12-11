@@ -248,7 +248,7 @@ async def create_transfer(db: Session, client: Client, to_acc: Account, amount: 
 
 
 def learn_profile(db: Session, client: Client, t: Transfer):
-    """BCC Fraud DNA: fold a completed, genuine operation into the client's profile. Rejected, decoy and fraud
+    """Fraud DNA: fold a completed, genuine operation into the client's profile. Rejected, decoy and fraud
     operations never reach here, so a scammer cannot teach the bank his own device, hour or recipient."""
     if t.status != "completed" or t.false_positive or (t.context or {}).get("decoy"):
         return

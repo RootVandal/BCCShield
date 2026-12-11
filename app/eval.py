@@ -53,7 +53,7 @@ def evaluate() -> dict:
 
 
 def evaluate_money_trail() -> dict:
-    """BCC Fraud DNA «Денежный след»: detection per scenario and no false «high» on legitimate clients.
+    """Fraud DNA «Денежный след»: detection per scenario and no false «high» on legitimate clients.
 
     Reseeds the configured database (deterministic, same as «Сбросить демо») and scores every money-trail demo
     client. A client counts as flagged when its index reaches `medium`; the goal is to catch the drop scenarios

@@ -1,6 +1,6 @@
 {
-  "name": "BCC Shield (демо)",
-  "short_name": "BCC Shield",
+  "name": "TrustLink (демо)",
+  "short_name": "TrustLink",
   "description": "Семейная защита от телефонных мошенников — демо для V ITU Hackathon 2026.",
   "start_url": "/client?mode=phone",
   "scope": "/client",

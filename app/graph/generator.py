@@ -150,7 +150,7 @@ def generate(db: Session, seed: int = 42, now: datetime | None = None) -> dict:
         g.t(org, rng.choice(merchants), 70_000, last + timedelta(minutes=rng.uniform(15, 60)), kind="payment")
 
     # Saule & Aidar: a calm, repetitive history (so "transfer to son" stays low risk). Anchored to midnight so the
-    # hour-of-day is a stable daily rhythm (BCC Fraud DNA learns it); the rest of the bank keeps wall-clock times.
+    # hour-of-day is a stable daily rhythm (Fraud DNA learns it); the rest of the bank keeps wall-clock times.
     day0 = g.start.replace(hour=0, minute=0, second=0, microsecond=0)
     s_acc, a_acc = client_acc[0], client_acc[1]
     g.t(pension, s_acc, 148_000, day0 + timedelta(days=5, hours=10), kind="pension")
@@ -229,7 +229,7 @@ def generate(db: Session, seed: int = 42, now: datetime | None = None) -> dict:
             "money_trail_clients": mt}
 
 
-# BCC Fraud DNA — «Денежный след»: deterministic clients, one per scenario, plus legitimate controls that must stay
+# Fraud DNA — «Денежный след»: deterministic clients, one per scenario, plus legitimate controls that must stay
 # low. Names are only labels; sex / nationality / region never enter the score. The drops are flagged gt_drop so the
 # drop-graph metrics stay honest; the legitimate clients are not. Returned for the README / demo table.
 MONEY_TRAIL_DEMO: list[dict] = []

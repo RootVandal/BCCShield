@@ -1,4 +1,4 @@
-"""BCC Fraud DNA — the client's financial handwriting: profile from history, per-operation scoring, account takeover."""
+"""Fraud DNA — the client's financial handwriting: profile from history, per-operation scoring, account takeover."""
 from fastapi.testclient import TestClient
 
 from app.db import SessionLocal

@@ -1,4 +1,4 @@
-"""BCC Fraud DNA — the client's "financial handwriting".
+"""Fraud DNA — the client's "financial handwriting".
 
 The profile is one row per client, learnt only from their own clean history: completed operations that were not
 rejected by the family, not staged as a decoy and not flagged as fraud. Statistical dimensions (amounts, hours,

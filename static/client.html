@@ -4,19 +4,19 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0d9f6e">
-  <title>Клиент · BCC Shield (демо)</title>
+  <title>Клиент · TrustLink (демо)</title>
   <link rel="icon" href="/static/favicon.svg">
   <!-- PWA: /client?mode=phone can be installed to the home screen (manifest + service worker). -->
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="apple-touch-icon" href="/static/brand/icon-192.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-title" content="BCC Shield">
+  <meta name="apple-mobile-web-app-title" content="TrustLink">
   <!-- ?v=… on our own css/js: a browser that has been here before must not pair a new page with an old script.
        Change the value whenever these files change. -->
   <link rel="stylesheet" href="/static/css/fonts.css">
-  <link rel="stylesheet" href="/static/css/app.css?v=20261211a">
+  <link rel="stylesheet" href="/static/css/app.css?v=20261211b">
   <link rel="stylesheet" href="/static/css/tailwind.css">
-  <link rel="stylesheet" href="/static/css/bcc.css?v=20261211a">
+  <link rel="stylesheet" href="/static/css/bcc.css?v=20261211b">
   <style>
     /* presenter panel: a drawer on the left, closed by default — the stage shows only the phone.
        Opened with the «Сценарии» button (or the S key), remembered between reloads. */
@@ -74,7 +74,7 @@
       <div class="phone-notch"></div>
       <div class="phone-status"><span class="num" id="clock">9:41</span><span class="flex items-center gap-1.5 text-[12px]"><span id="ws-dot" class="inline-block w-1.5 h-1.5 rounded-full" style="background:#98a2ac"></span><span>LTE</span></span></div>
       <div id="callpill"></div>
-      <div class="demo-tag" id="demo-tag"><img src="/static/brand/logo.svg" alt="" width="12" height="12"><b>BCC Shield</b> · Демо · не продукт АО «Банк ЦентрКредит»</div>
+      <div class="demo-tag" id="demo-tag"><img src="/static/brand/logo.svg" alt="" width="12" height="12"><b>TrustLink</b> · Демо · не продукт АО «Банк ЦентрКредит»</div>
       <div class="phone-main" id="main">
         <div class="phone-body" id="body"><div id="screen"></div></div>
         <nav class="tabbar" id="tabbar" aria-label="Навигация"></nav>
@@ -83,10 +83,10 @@
     </div>
   </div>
 
-  <script src="/static/js/common.js?v=20261211a"></script>
+  <script src="/static/js/common.js?v=20261211b"></script>
   <script src="/static/js/sand.js"></script>
-  <script src="/static/js/client.js?v=20261211a"></script>
-  <script src="/static/js/demo.js?v=20261211a"></script>
+  <script src="/static/js/client.js?v=20261211b"></script>
+  <script src="/static/js/demo.js?v=20261211b"></script>
   <script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});</script>
   <p class="disclaimer">Концепт для V ITU Hackathon 2026. Не является продуктом АО «Банк ЦентрКредит». Все клиенты и операции вымышлены.</p>
 </body>

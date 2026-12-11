@@ -1,4 +1,4 @@
-"""BCC Fraud DNA — optional AI opinion over the whole profile (both layers).
+"""Fraud DNA — optional AI opinion over the whole profile (both layers).
 
 The rules always work, with or without an OpenAI key. With a key the LLM receives a compact summary of the two
 layers (aggregates and the top fired rules, minimal personal data — no names, cards or phone numbers) and returns
@@ -14,7 +14,7 @@ from app.config import settings
 log = logging.getLogger(__name__)
 
 SYSTEM_PROMPT = """Ты антифрод-аналитик казахстанского банка. Тебе дают обезличенную сводку по счёту клиента из
-системы BCC Fraud DNA: два слоя — «Почерк» (как клиент действует относительно своей нормы) и «Денежный след»
+системы Fraud DNA: два слоя — «Почерк» (как клиент действует относительно своей нормы) и «Денежный след»
 (откуда приходят и куда уходят деньги, граф связей). Это НЕ приговор: твоя задача — помочь аналитику, не обвинять.
 Запрещено использовать пол, национальность, язык, регион. Возраст — только как несоответствие дохода и оборота.
 Ответь строго JSON без текста вокруг:

@@ -42,7 +42,7 @@ class TelecomSignalIn(BaseModel):
 
 
 class SessionIn(BaseModel):
-    """Demo: simulate the client logging in from a device at a given hour (BCC Fraud DNA account-takeover case)."""
+    """Demo: simulate the client logging in from a device at a given hour (Fraud DNA account-takeover case)."""
     device: str = Field(min_length=1, max_length=64)
     name: str | None = Field(default=None, max_length=64)
     hour: int | None = Field(default=None, ge=0, le=23)
