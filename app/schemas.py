@@ -73,10 +73,6 @@ class PhoneCallIn(BaseModel):
     minutes_ago: float = Field(default=0, ge=0, le=180)
 
 
-class RemoteAppIn(BaseModel):
-    app: str | None = Field(default=None, max_length=24)
-
-
 class CallTextIn(BaseModel):
     text: str = Field(min_length=1, max_length=1000)
 

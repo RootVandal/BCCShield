@@ -43,19 +43,6 @@ def test_long_call_from_a_stranger_stops_the_money_and_tells_the_family():
         assert any(a["source"] == "phone" for a in me["alerts"])
 
 
-def test_remote_access_makes_it_red():
-    with TestClient(app) as c:
-        c.post("/api/demo/reset", headers=ADMIN)
-        phone(c, caller="", caller_kind="unknown", minutes_ago=12)
-        c.post("/api/clients/1/remote-access", json={"app": "AnyDesk"})
-        snap = next(x for x in c.get("/api/calls/active").json() if x["client_id"] == 1)
-        assert snap["level"] == "high", snap
-        assert c.get("/api/clients/1").json()["protection_mode"] == "on"
-        c.post("/api/clients/1/remote-access", json={"app": None})
-        c.post("/api/clients/1/phone-call", json={"state": "end"})
-        assert c.get("/api/calls/active").json() == []
-
-
 def test_son_calling_is_not_a_risk():
     with TestClient(app) as c:
         c.post("/api/demo/reset", headers=ADMIN)

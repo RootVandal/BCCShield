@@ -183,14 +183,14 @@ def senders_are_victims(c: MTCtx):
 
 
 def linked_to_caught(c: MTCtx):
-    # money that came from a card already caught (complaint, Antifraud-centre signal, decoy, family refusal),
+    # money that came from a card already caught (complaint, Antifraud-centre signal, family refusal),
     # directly or 1-3 steps down the transfer graph. Sending money TO a caught card does not count: victims do that.
     f = c.feats
     direct = [t for t in c.inc if c.senders.get(t.from_account_id)
               and (c.senders[t.from_account_id].features or {}).get("confirmed")]
     if direct or f.get("propagated") or (f.get("from_risky_share", 0) or 0) >= 0.3 or (c.acc.flags or {}).get("antifraud"):
-        return (30, "Связь с пойманными картами (Антифрод-центр / приманка) в 1–3 шагах графа переводов",
-                "Ауланған карталармен байланыс (Антифрод-орталық / жем) граф бойынша 1–3 қадамда", c.ids(direct) or None)
+        return (30, "Связь с пойманными картами (Антифрод-центр / отказ семьи) в 1–3 шагах графа переводов",
+                "Ауланған карталармен байланыс (Антифрод-орталық / отбасы бас тартуы) граф бойынша 1–3 қадамда", c.ids(direct) or None)
     return None
 
 

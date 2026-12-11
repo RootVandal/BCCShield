@@ -13,39 +13,31 @@ const needKey = () => { if (isPresenter()) return false; toast("Нужен кл�
 const DEMO = {
   done: new Set(),
   steps: [
-    { group: "Сценарий 1 · Звонок и семья" },
+    { group: "Сценарий 1 · Захват аккаунта (Fraud DNA)" },
+    { id: "dna-login", html: '<b>Вход с нового устройства в 03:00</b> — без звонка. Банк сравнивает с «почерком» Сауле: чужое устройство, ночь. Карточка Fraud DNA на главной краснеет, сыну — тревога.',
+      run: async () => { closeOverlay(); if (needKey()) throw new Error("Нужен ключ ведущего"); await newSession("win-chrome-9f", "Windows ПК", 3); go("home"); } },
+    { id: "dna-transfer", html: '<b>Перевод 850 000 ₸</b> на незнакомую карту: цифровой почерк ~90, перевод на паузе, запрос Айдару — «новое устройство, ночь, сумма в десятки раз выше обычной». У аналитика — 🧬 Fraud DNA.',
+      run: () => sendTpl("takeover") },
+    { id: "prof-me", html: '<b>Мой цифровой профиль</b> — с чем банк сравнивает операции Сауле: обычная сумма, время, устройства, частые получатели, её рейтинг.',
+      run: async () => { closeOverlay(); go("profile"); } },
+    { group: "Сценарий 2 · Денежный след получателя" },
+    { id: "prof-danger", html: '<b>Получатель-дроп</b> Kaspi •• 4417 — счёт уже в графе банка: «Опасно: возможно мошенничество», рейтинг 11/100 и признаки ещё до перевода.',
+      run: async () => { closeOverlay(); go("transfer"); tpl("scam"); } },
+    { id: "prof-safe", html: '<b>Надёжный получатель</b> (сын) — одна спокойная зелёная строка, клиента ничем не беспокоим.',
+      run: async () => { closeOverlay(); go("transfer"); tpl("son"); } },
+    { group: "Сценарий 3 · Звонок и семья" },
     { id: "call", html: '<b>Звонок с незнакомого номера.</b> Телефон сообщает банку о звонке — без микрофона. Жёлтый баннер у Сауле, сыну в Telegram: «подозрительный звонок».',
-      run: async () => { closeOverlay(); await phoneCall({ caller: "+7 701 ••• 45 67", caller_kind: "unknown", minutes_ago: 12 }); go("call"); } },
+      run: async () => { closeOverlay(); if (isPresenter()) await newSession("iphone-saule", "iPhone Сауле", 13);
+        await phoneCall({ caller: "+7 701 ••• 45 67", caller_kind: "unknown", minutes_ago: 12 }); go("call"); } },
     { id: "loan", html: '<b>Кредит</b> 1 500 000 ₸ «по просьбе банка»: деньги не выданы, заявка ушла Айдару.',
       run: async () => { closeOverlay(); S.loanAmount = 1500000; go("loan"); await wait(300); document.querySelector('[onclick^="takeLoan"]')?.click(); } },
-    { id: "transfer", html: '<b>Перевод</b> на «безопасный счёт» Kaspi •• 4417: на паузе. Во вкладке родственника нажмите «Отклонить».',
+    { id: "transfer", html: '<b>Перевод</b> на «безопасный счёт» Kaspi •• 4417: на паузе. Почерк честно показывает устройство и время в норме — сработали звонок и денежный след получателя. Во вкладке родственника нажмите «Отклонить».',
       run: () => sendTpl("scam") },
-    { group: "Сценарий 2 · Приманка" },
-    { id: "anydesk", html: '<b>«Установите AnyDesk»</b> — экран видит мошенник, поэтому тревоги с экрана исчезают.',
-      run: async () => { closeOverlay(); await remoteApp("AnyDesk"); go("home"); } },
-    { id: "decoy1", html: 'Мошенник вводит <b>свою карту</b> Kaspi •• 4417: видит «Перевод выполнен», а деньги на месте, номер — в Антифрод-центре.',
-      run: () => sendTpl("scam") },
-    { id: "decoy2", html: '«Не дошло, вот <b>другая карта</b>» Halyk •• 5521 — ловим и её.',
-      run: () => sendTpl("dtp") },
-    { id: "reveal", html: '<b>AnyDesk закрыт</b> — Сауле видит правду: «Это была ловушка».',
-      run: async () => { closeOverlay(); await remoteApp(null); } },
-    { group: "Сценарий 3 · Захват аккаунта (Fraud DNA)" },
-    { id: "dna-login", html: '<b>Вход с нового устройства в 03:00</b> — без звонка. Банк сравнивает с «почерком» Сауле: чужое устройство, ночь.',
-      run: async () => { closeOverlay(); if (needKey()) throw new Error("Нужен ключ ведущего"); await newSession("win-chrome-9f", "Windows ПК", 3); go("home"); } },
-    { id: "dna-transfer", html: '<b>Перевод 850 000 ₸</b> на незнакомую карту: цифровой почерк высокий, перевод на паузе, запрос Айдару — «новое устройство, ночь, сумма в десятки раз выше обычной».',
-      run: () => sendTpl("takeover") },
     { group: "Контроль · система не мешает" },
     { id: "ctl-son", html: '<b>Звонит сын</b> — риск 0, никаких предупреждений.',
       run: async () => { closeOverlay(); await phoneCall({ caller: "Айдар (сын)", caller_kind: "contact", minutes_ago: 4 }); go("call"); } },
     { id: "ctl-dna", html: '<b>Перевод сыну 40 000 ₸</b> со знакомого устройства днём — почерк низкий, проходит сразу.',
       run: async () => { if (isPresenter()) await newSession("iphone-saule", "iPhone Сауле", 13); await sendTpl("son"); } },
-    { group: "Цифровой профиль · как это видит клиент" },
-    { id: "prof-safe", html: '<b>Получатель с хорошим рейтингом</b> — одна спокойная зелёная строка, клиента ничем не беспокоим.',
-      run: async () => { closeOverlay(); go("transfer"); tpl("son"); } },
-    { id: "prof-danger", html: '<b>Получатель с плохим рейтингом</b> — счёт уже есть в базе банка: карточка профиля, низкий рейтинг и «возможно мошенничество» ещё до перевода.',
-      run: async () => { closeOverlay(); go("transfer"); tpl("scam"); } },
-    { id: "prof-me", html: '<b>Мой цифровой профиль</b> — с чем банк сравнивает операции Сауле и её собственный рейтинг.',
-      run: async () => { closeOverlay(); go("profile"); } },
   ],
 };
 
@@ -53,7 +45,7 @@ const DEMO = {
 // so on stage any twelve digits followed by these four give the same result. Deterministic demo data.
 DEMO.tab = localStorage.getItem("bcc.panelTab") || "steps";
 DEMO.numbers = [
-  { mode: "card", bank: "Kaspi", last4: "4417", cls: "bad", score: "11", note: "карта мошенника из сценариев 1 и 2 — «Опасно: возможно мошенничество»" },
+  { mode: "card", bank: "Kaspi", last4: "4417", cls: "bad", score: "11", note: "карта мошенника из сценариев 2 и 3 — «Опасно: возможно мошенничество»" },
   { mode: "card", bank: "Freedom", last4: "5512", cls: "bad", score: "19", note: "ещё один дроп — красная карточка" },
   { mode: "card", bank: "Kaspi", last4: "2469", cls: "mid", score: "40", note: "под вопросом — жёлтая карточка «Будьте внимательны»" },
   { mode: "card", bank: "Forte", last4: "5686", cls: "mid", score: "40", note: "под вопросом — жёлтая карточка" },
@@ -82,12 +74,12 @@ function renderDemo() {
   if (!el) return;
   const steps = `<ol>${DEMO.steps.map((s) => s.group ? `<li class="group">${s.group}</li>`
       : `<li class="step ${DEMO.done.has(s.id) ? "done" : ""}" role="button" tabindex="0" onclick="runDemo('${s.id}', this)" onkeydown="event.key==='Enter'&&runDemo('${s.id}', this)">${s.html}</li>`).join("")}</ol>
-    <p class="mt-5 text-[12px] faint">Один клик — один шаг. Шаги сценария 3 требуют ключа ведущего.</p>`;
+    <p class="mt-5 text-[12px] faint">Один клик — один шаг. Вход с нового устройства (сценарий 1) требует ключа ведущего.</p>`;
   const numbers = `<p class="mb-3">Чтобы показать, что рейтинг работает: выберите банк и введите номер карты. Банк узнаёт счёт по <b>банку и последним четырём цифрам</b>, первые двенадцать — любые. Нажатие на строку заполняет форму само.</p>
     ${DEMO.numbers.map((n, i) => `<button type="button" class="num-row" onclick="fillNumber(${i})">
       <span class="min-w-0"><span class="n-main block">${n.mode === "card" ? `${n.bank} · …${n.last4}` : `${n.bank} · ${n.phone}`}</span><span class="n-sub block">${n.note}</span></span>
       <span class="n-score ${n.cls}">${n.score}</span></button>`).join("")}
-    <p class="mt-4 text-[12px] faint">Число справа — рейтинг надёжности из 100 на чистом демо. После сценариев он может измениться: карты, пойманные приманкой, падают ещё ниже. Свой рейтинг Сауле — аватар на главной.</p>`;
+    <p class="mt-4 text-[12px] faint">Число справа — рейтинг надёжности из 100 на чистом демо. После сценариев он может измениться: карты, на которые отклонили перевод, падают ещё ниже. Свой рейтинг Сауле — аватар на главной.</p>`;
   el.innerHTML = `
     <div class="side-head"><img src="/static/brand/logo.svg" alt="" width="24" height="24"><span class="text-[13px]">BCC Shield (демо) · пульт ведущего</span>
       <button class="side-close" type="button" onclick="togglePanel(false)" aria-label="Скрыть пульт"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>

@@ -136,6 +136,11 @@
 .bcc .shield-banner .sb-s { font-size: 12.5px; font-weight: 600; }
 .bcc .shield-banner.off { background: var(--surface-3); color: var(--muted); }
 .bcc .shield-banner.off .sb-ic { background: #b6bfc6; }
+/* BCC Fraud DNA card: neutral while the device is the client's own, red after a login from a new one */
+.bcc .dna-banner { margin-top: 8px; background: var(--surface); color: var(--muted); box-shadow: var(--shadow); }
+.bcc .dna-banner .sb-ic { background: #11181c; }
+.bcc .dna-banner.alarm { background: var(--danger-dim); color: #a3232a; }
+.bcc .dna-banner.alarm .sb-ic { background: var(--danger); }
 
 .bcc .qa { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 14px; }
 .bcc .qa-item { position: relative; display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; gap: 14px; min-height: 96px;
@@ -362,6 +367,10 @@ body.mode-phone .bcc #callpill:not(:empty) { padding: 6px 0 2px; }
 .bcc.dark .rf-tag.minus { background: #5d6763; }
 .bcc.dark .rprofile.danger .rf-tag.minus { background: #d8343a; }
 .bcc.dark .rp-ic, .bcc.dark .shield-banner .sb-ic, .bcc.dark .avatar.lg { background: #0f9f70; }
+.bcc.dark .dna-banner { color: var(--muted); box-shadow: none; border: 1px solid var(--line); }
+.bcc.dark .dna-banner .sb-ic { background: var(--surface-3); }
+.bcc.dark .dna-banner.alarm { color: #ffb4b7; border-color: rgba(242, 100, 106, .35); }
+.bcc.dark .dna-banner.alarm .sb-ic { background: #d8343a; }
 .bcc.dark .rprofile.danger .rp-ic { background: #d8343a; }
 .bcc.dark .hero-ic.warn { color: #f0b445; }
 .bcc.dark .sheet { box-shadow: 0 -10px 40px rgba(0, 0, 0, .5); }

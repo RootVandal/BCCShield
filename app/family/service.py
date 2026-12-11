@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from app.antifraud import mock_center
 from app.config import settings
 from app.dna import profile as dna_profile
-from app.family import contacts, decoy, telegram_bot
+from app.family import contacts, telegram_bot
 from app.graph import scoring
 from app.models import Account, CallSession, Client, Loan, Transfer, TrustedContact
 from app.risk import engine
@@ -69,9 +69,7 @@ def client_state(db: Session, client: Client) -> dict:
         "contacts": [contacts.serialize(c, with_code=True) for c in people],
         "pending_loans": [serialize_loan(l) for l in pending_loans],
         "active_call_id": call.id if call else None,
-        "remote_app": client.remote_app,
         "device_id": client.device_id,
-        "decoy": decoy.state(db, client),
     }
 
 
@@ -89,9 +87,6 @@ def danger_reasons(db: Session, client: Client) -> list[dict]:
         from app.risk.rules import call_line
         ru, kk = call_line(call, client)
         out.append({"code": "call_risk", "ru": ru, "kk": kk})
-    if client.remote_app and not (out and call.source == "phone"):  # a phone call's line already names it
-        out.append({"code": "remote_app", "ru": f"На телефоне открыт удалённый доступ ({client.remote_app})",
-                    "kk": f"Телефонда қашықтан қол жеткізу ашық ({client.remote_app})"})
     if engine.telecom_active(client):
         out.append({"code": "telecom_signal", "ru": "Оператор связи сообщил о подозрительном звонке («Телеком Антифрод»)",
                     "kk": "Байланыс операторы күдікті қоңырау туралы хабарлады («Телеком Антифрод»)"})
@@ -122,9 +117,6 @@ async def take_loan(db: Session, client: Client, amount: float) -> Loan:
     status = "pending_relative" if people and (danger or family) else "cooling" if danger else "approved"
     loan = Loan(client_id=client.id, amount=amount, status=status, reasons=reasons,
                 cooling_until=datetime.now() + timedelta(seconds=settings.cooling_seconds) if status == "cooling" else None)
-    if decoy.active(client):  # the scammer sees «кредит зачислен», the bank issues nothing
-        decoy.catch_loan(client, loan)
-        loan.cooling_until = None
     if loan.status == "approved":
         client.balance += amount
     db.add(loan)
@@ -132,10 +124,6 @@ async def take_loan(db: Session, client: Client, amount: float) -> Loan:
     await hub.broadcast("loan", serialize_loan(loan))
     if loan.status == "pending_relative":
         await telegram_bot.notify_loan_request(db, client, loan)
-    elif loan.status == decoy.ACTIVE:
-        await telegram_bot.notify_decision(db, client, f"🪤 {client.name.split()[0]} оформляет кредит {telegram_bot.fmt(amount)}, "
-                                                       f"на телефоне открыт {client.remote_app}. Мошеннику показали «кредит "
-                                                       "зачислен», деньги не выданы.")
     await push_client(db, client)
     return loan
 
@@ -194,9 +182,7 @@ async def create_transfer(db: Session, client: Client, to_acc: Account, amount: 
         raise ValueError("Нельзя перевести на свой же счёт")
     ctx = engine.build_ctx(db, client, src, to_acc, amount, behavior, kind=kind)
     a = engine.evaluate(ctx)
-    # a stranger watches the screen: no questions (he would answer them), the decoy takes over
-    staged = decoy.applies(client, kind, a["level"], to_acc)
-    if client.shield_enabled and a["level"] == "medium" and not staged:
+    if client.shield_enabled and a["level"] == "medium":
         if answers is None:
             return {"action": "questions", "assessment": a}
         a = engine.escalate_with_answers(a, answers)
@@ -210,18 +196,6 @@ async def create_transfer(db: Session, client: Client, to_acc: Account, amount: 
     family = [] if kind == "deposit" else contacts.transfer_rules(people, amount, new_person)
     t = Transfer(from_account_id=src.id, to_account_id=to_acc.id, amount=amount, risk_score=a["score"],
                  risk_level=a["level"], reasons=a["reasons"] + family, context=a["context"], kind=kind)
-    if staged:
-        t.reasons = [decoy.reason(client)] + t.reasons
-        t.context = {**(t.context or {}), "decoy": True}
-        db.add(t)
-        db.commit()
-        caught = await decoy.catch_transfer(db, client, t, to_acc)
-        data = serialize_transfer(db, t)
-        await push_transfer(db, t)
-        await push_client(db, client)
-        # the screen (which the scammer is watching) gets an ordinary success; everything else gets the truth
-        return {"action": "decoy", "assessment": a, "transfer": data, "cards_caught": caught,
-                "shown": {**data, "status": "completed", "reasons": []}}
     if (to_acc.flags or {}).get("frozen"):
         t.status = "blocked"
     elif client.shield_enabled and (a["level"] == "high" or family):
@@ -248,9 +222,9 @@ async def create_transfer(db: Session, client: Client, to_acc: Account, amount: 
 
 
 def learn_profile(db: Session, client: Client, t: Transfer):
-    """BCC Fraud DNA: fold a completed, genuine operation into the client's profile. Rejected, decoy and fraud
-    operations never reach here, so a scammer cannot teach the bank his own device, hour or recipient."""
-    if t.status != "completed" or t.false_positive or (t.context or {}).get("decoy"):
+    """BCC Fraud DNA: fold a completed, genuine operation into the client's profile. Rejected and fraud operations
+    never reach here, so a scammer cannot teach the bank his own device, hour or recipient."""
+    if t.status != "completed" or t.false_positive:
         return
     ctx = t.context or {}
     screens = ctx.get("screens") or []
@@ -347,8 +321,7 @@ async def fast_forward(db: Session) -> int:
 
 def metrics(db: Session) -> dict:
     live = db.query(Transfer).filter(Transfer.synthetic.is_(False)).all()
-    stopped = [t for t in live if t.status in ("rejected", "blocked", decoy.ACTIVE, decoy.DONE)
-               and not t.false_positive and t.kind != "deposit"]
+    stopped = [t for t in live if t.status in ("rejected", "blocked") and not t.false_positive and t.kind != "deposit"]
     paused_ever = [t for t in live if t.risk_level == "high" or t.status in PAUSED]
     false_pauses = [t for t in paused_ever if t.false_positive or (t.decided_by or "").startswith("relative")
                     and t.status == "completed"]
@@ -363,7 +336,9 @@ def metrics(db: Session) -> dict:
         "precision": g["precision"],
         "recall": g["recall"],
         "false_pause_rate": round(len(false_pauses) / len(paused_ever), 2) if paused_ever else 0,
-        "decoy_cards": len({t.to_account_id for t in live if t.status in (decoy.ACTIVE, decoy.DONE)}),
+        # BCC Fraud DNA: operations paused because they did not look like the client (new device, hour, amount)
+        "dna_paused": sum(1 for t in live if (t.status in PAUSED or t.status == "rejected" or t.risk_level == "high")
+                          and any(r.get("code") == "dna" and r.get("points", 0) > 0 for r in (t.reasons or []))),
     }
 
 

@@ -1,7 +1,7 @@
 // BCC Shield — service worker for the installed phone app (/client?mode=phone).
 // Static files: network-first with a cache fallback, so the app opens offline but still gets updates online.
 // The API and the WebSocket are always from the network (never cached) — the demo must show live state.
-const CACHE = "bcc-shield-v1";
+const CACHE = "bcc-shield-v2";
 const SHELL = [
   "/client?mode=phone",
   "/static/css/fonts.css", "/static/css/app.css", "/static/css/tailwind.css", "/static/css/bcc.css",

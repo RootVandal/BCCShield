@@ -175,14 +175,6 @@ def telecom_signal(c: Ctx):
             "Байланыс операторы: клиентке қазір алаяқтар базасындағы нөмірден қоңырау шалуда («Телеком Антифрод»)")
 
 
-def remote_app(c: Ctx):
-    """AnyDesk / RustDesk open on the phone. With a phone call on, this is already inside the call's risk."""
-    if not c.client.remote_app or (c.call and c.call.source == "phone"):
-        return None
-    return (30, f"На телефоне открыт удалённый доступ ({c.client.remote_app})",
-            f"Телефонда қашықтан қол жеткізу ашық ({c.client.remote_app})")
-
-
 def elderly(c: Ctx):
     if c.client.age >= 60:
         return 5, "Клиент 60+ (повышенная защита)", "Клиент 60+ (күшейтілген қорғау)"
@@ -204,7 +196,6 @@ def rushed(c: Ctx):
 RULES = {
     "call_risk": call_risk,
     "telecom_signal": telecom_signal,
-    "remote_app": remote_app,
     "cash_out": cash_out,
     "deposit_early": deposit_early,
     "recent_loan": recent_loan,

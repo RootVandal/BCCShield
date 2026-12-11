@@ -72,6 +72,8 @@ def test_account_takeover_new_device_night_large_new_recipient():
         tid = r["transfer"]["id"]
         report = c.get(f"/api/transfers/{tid}/dna").json()
         assert report["index"] == dna["index"]
+        # the analyst's «Остановлено Fraud DNA» tile counts it
+        assert c.get("/api/metrics").json()["dna_paused"] == 1
 
 
 def test_dictation_scenario_amount_and_recipient_anomalous_device_and_time_normal():
@@ -89,7 +91,7 @@ def test_dictation_scenario_amount_and_recipient_anomalous_device_and_time_norma
         assert _row(dna, "time")["anomaly"] is False
 
 
-def test_rejected_and_decoy_operations_do_not_enter_the_profile():
+def test_rejected_operations_do_not_enter_the_profile():
     with TestClient(app) as c:
         c.post("/api/demo/reset", headers=ADMIN)
         before = c.get("/api/clients/1/dna").json()["profile"]["ops_count"]

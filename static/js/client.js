@@ -49,7 +49,7 @@ const T = {
     callTile: "Звонок", phoneTitle: "Звонок на телефоне", phoneNone: "Сейчас звонка нет",
     phoneHow: "Это видит любое приложение через iOS CallKit и Android: факт звонка, длительность и есть ли номер в контактах. Без микрофона и записи разговора.",
     ctxRisk: "Риск по контексту", demoPhone: "Демо: что сообщает телефон", demoUnknown: "Незнакомый номер · идёт 12 мин",
-    demoHidden: "Скрытый номер · 3 мин", demoSon: "Звонит сын", demoRemote: "Открыт AnyDesk", demoHang: "Положить трубку",
+    demoHidden: "Скрытый номер · 3 мин", demoSon: "Звонит сын", demoHang: "Положить трубку",
     speakerTitle: "Проверить разговор на громкой связи", speakerNote: "По желанию клиента: включите громкую связь, и BCC Shield разберёт фразы звонящего. Это дополнительный сигнал, щит работает и без него.",
     speakerStart: "Проверить разговор", phoneMediumTitle: "Осторожно: подозрительный звонок",
     phoneMediumText: "Если звонящий просит перевести деньги, взять кредит, назвать код или установить приложение — это мошенники. Банк так не делает.",
@@ -104,7 +104,7 @@ const T = {
     callTile: "Қоңырау", phoneTitle: "Телефондағы қоңырау", phoneNone: "Қазір қоңырау жоқ",
     phoneHow: "Мұны кез келген қосымша iOS CallKit және Android арқылы көреді: қоңырау фактісі, ұзақтығы және нөмір контактілерде бар ма. Микрофонсыз және жазбасыз.",
     ctxRisk: "Контекст бойынша қауіп", demoPhone: "Демо: телефон не хабарлайды", demoUnknown: "Бейтаныс нөмір · 12 мин",
-    demoHidden: "Жасырын нөмір · 3 мин", demoSon: "Ұлы қоңырау шалуда", demoRemote: "AnyDesk ашық", demoHang: "Тұтқаны қою",
+    demoHidden: "Жасырын нөмір · 3 мин", demoSon: "Ұлы қоңырау шалуда", demoHang: "Тұтқаны қою",
     speakerTitle: "Қатты дауыстағы әңгімені тексеру", speakerNote: "Клиенттің қалауы бойынша: қатты дауысты қосыңыз, BCC Shield қоңырау шалушының сөздерін талдайды. Бұл қосымша сигнал, қалқан онсыз да жұмыс істейді.",
     speakerStart: "Әңгімені тексеру", phoneMediumTitle: "Абайлаңыз: күдікті қоңырау",
     phoneMediumText: "Қоңырау шалушы ақша аударуды, несие алуды, кодты айтуды немесе қосымша орнатуды сұраса — бұл алаяқтар. Банк олай істемейді.",
@@ -225,6 +225,7 @@ const ICONS = {
   plus: svg('<path d="M12 5v14M5 12h14"/>'),
   moon: svg('<path d="M20 14.5A8 8 0 0 1 9.5 4a7 7 0 1 0 10.5 10.5z"/>'),
   sun: svg('<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/>'),
+  fingerprint: svg('<path d="M12 11v3.5c0 2-.6 3.9-1.7 5.5M8.5 9.6A3.5 3.5 0 0 1 15.5 11v2c0 2.8-.7 5.3-2 7.4M5.3 15.5c.5-1.3.7-2.8.7-4.5a6 6 0 0 1 9.2-5M18 8.5c.6 1 1 2.2 1 3.5v1c0 2-.3 3.8-.9 5.5M9.2 20.6c.9-1.8 1.3-3.8 1.3-6.1"/>'),
   user: svg('<circle cx="12" cy="8.5" r="3.6"/><path d="M5 20c.6-3.6 3.4-5.6 7-5.6s6.4 2 7 5.6"/>'),
 };
 const ic = (name, size = 20) => ICONS[name].replace("<svg", `<svg width="${size}" height="${size}"`);
@@ -243,7 +244,7 @@ function note(kind, html, icon = "alert", attrs = "") {
 }
 
 const STATUS_KK = { completed: "Орындалды", pending_relative: "Туысты күтуде", cooling: "Суыту", rejected: "Қабылданбады",
-  blocked: "Бұғатталды", decoy: "Жем: ақша орнында", decoy_done: "Жем: кеткен жоқ" };
+  blocked: "Бұғатталды" };
 const stPill = (s) => `<span class="pill ${s}">${L(STATUS_RU[s] || s, STATUS_KK[s] || s)}</span>`;
 
 function txRow(tx) {
@@ -255,51 +256,21 @@ function txRow(tx) {
     <div class="flex-1 min-w-0"><div class="row-title">${esc(other.name)}</div>
       <div class="row-sub">${esc(other.bank)} ${esc(other.card)} · ${dateShort(tx.created_at)} ${timeHM(tx.created_at)}</div></div>
     <div class="text-right"><div class="row-sum num ${out ? "" : "in"}">${out ? "−" : "+"}${fmt(tx.amount)}</div>
-      ${tx.status !== "completed" && tx.status !== "decoy" ? stPill(tx.status) : ""}</div></div>`;
-}
-
-// Decoy: while a stranger watches the screen (AnyDesk), it shows what he expects — the money "gone", the loan
-// "credited". The bank, the family and the analyst see the truth; the client sees it once remote access closes.
-const armed = () => !!S.client?.decoy?.armed;  // a stranger sees the screen: it shows no warnings, the family is warned
-
-function shownBalance() {
-  const c = S.client, d = c.decoy;
-  // never below zero: a negative balance on the screen would tell the stranger something is off
-  return d?.active ? Math.max(0, c.balance - d.sent + d.loans) : c.balance;
-}
-
-function showDecoyTruth(info) {
-  vibrate([200, 100, 200]);
-  const fate = L("передана в Антифрод-центр", "Антифрод-орталығына берілді");
-  const cards = (info.cards || []).map((x) => `<li><span><b>${esc(x.label || x)}</b> — ${esc(x.fate || fate)}</span></li>`).join("");
-  const app = esc(S.lastRemote || "AnyDesk");
-  overlay(`<div class="overlay" role="alertdialog">
-    <div class="hero-ic ok">${ic("shieldCheck", 36)}</div>
-    <h2 class="h-title">${L("Это была ловушка для мошенника", "Бұл алаяққа құрылған тұзақ болды")}</h2>
-    <p class="h-text">${L("Пока ваш экран видел посторонний, мы показывали ему то, чего он ждал. На самом деле ничего не ушло:",
-      "Экраныңызды бөгде адам көріп тұрғанда, біз оған күткенін көрсеттік. Шын мәнінде ештеңе кеткен жоқ:")}</p>
-    <div class="card kv" style="margin-top:18px;padding:4px 16px">
-      ${info.amount ? `<div><span>${L("Переводы", "Аударымдар")}</span><b class="num" style="color:var(--accent-strong)">${fmt(info.amount)} ${L("на месте", "орнында")}</b></div>` : ""}
-      ${info.loans ? `<div><span>${t("loan")}</span><b class="num">${fmt(info.loans)} ${L("не оформлен", "рәсімделмеген")}</b></div>` : ""}
-      <div><span>${t("balance")}</span><b class="num">${fmt(S.client.balance)}</b></div></div>
-    ${cards ? `<div class="label" style="margin:18px 2px 8px">${L("Карты мошенника", "Алаяқтың карталары")}</div><ul class="bullets ok">${cards}</ul>` : ""}
-    <p class="foot-note" style="text-align:left">${L(`Удалите ${app} и никому не давайте доступ к телефону. Банк никогда не просит его устанавливать.`,
-      `${app} қолданбасын жойыңыз және телефонға ешкімге қол жеткізу бермеңіз. Банк оны орнатуды ешқашан сұрамайды.`)}</p>
-    <div class="mt-auto" style="padding-top:20px"><button class="btn btn-accent btn-block btn-lg" onclick="closeOverlay();go('home')">${L("Понятно", "Түсінікті")}</button></div></div>`);
+      ${tx.status !== "completed" ? stPill(tx.status) : ""}</div></div>`;
 }
 
 function renderHome() {
-  const c = S.client, hidden = armed();
+  const c = S.client;
   const first = c.name.split(" ")[0];
   return `<div class="page fade-in">
     <div class="hello"><button class="avatar lg" onclick="go('profile')" aria-label="${t("myProfile")}">${esc(initials(c.name))}</button>
       <div class="flex-1 min-w-0"><div class="brandline">${t("hello")},</div><div class="hello-name">${esc(first)}</div></div>
       ${themeBtn()}${langToggle()}</div>
-    ${c.telecom_alert && !hidden ? note("danger", t("telecom"), "signal", 'role="alert"') : ""}
-    ${c.protection_mode === "on" && !hidden ? `<button class="note danger" onclick="go('settings')"><span class="note-ic">${ic("shield", 18)}</span><div>${t("protectionOn")}: <b>${esc(contactNames() || "—")}</b></div></button>` : ""}
+    ${c.telecom_alert ? note("danger", t("telecom"), "signal", 'role="alert"') : ""}
+    ${c.protection_mode === "on" ? `<button class="note danger" onclick="go('settings')"><span class="note-ic">${ic("shield", 18)}</span><div>${t("protectionOn")}: <b>${esc(contactNames() || "—")}</b></div></button>` : ""}
     <div class="bankcard">
       <div class="bc-top"><span>${t("balance")}</span><span class="bc-brand mono">BCC Shield</span></div>
-      <div class="bc-sum num">${fmt(shownBalance())}</div>
+      <div class="bc-sum num">${fmt(S.client.balance)}</div>
       ${c.frozen > 0 ? `<div class="bc-sub hold"><span class="num">${fmt(c.frozen)}</span> ${t("frozen")}</div>` : ""}
       ${c.deposit > 0 ? `<div class="bc-sub">${t("depositTitle")}: <span class="num">${fmt(c.deposit)}</span></div>` : ""}
       <div class="bc-foot"><span class="mono">${esc(c.card)}</span>
@@ -309,6 +280,7 @@ function renderHome() {
       <span class="sb-ic">${ic(c.shield_enabled ? "shieldCheck" : "shield", 22)}</span>
       <span class="flex-1 min-w-0"><span class="sb-t block">${t("family")}</span><span class="sb-s block">${c.shield_enabled ? t("shieldActive") : t("shieldInactive")}${activeContacts().length ? ` · ${esc(activeContacts().map((x) => x.name).join(", "))}` : ""}</span></span>
       ${ic("chevron", 20)}</button>
+    ${dnaBanner()}
     <div class="qa">
       ${tile("transfer", t("transfer"), "transfer")}${tile("loan", t("loan"), "loan")}${tile("cash", t("cash"), "cash")}
       ${tile("deposit", t("depositTitle"), "deposit")}${tile("shield", t("shield"), "settings")}
@@ -317,6 +289,21 @@ function renderHome() {
     <div class="sect"><h3>${t("history")}</h3><button onclick="go('history')">${t("all")}</button></div>
     <div class="list">${S.transfers.slice(0, 5).map(txRow).join("") || `<p class="empty">—</p>`}</div>
   </div>`;
+}
+
+// BCC Fraud DNA on the home screen: the device the app runs on compared with the client's «handwriting», and the
+// client's own reliability rating. After a login from an unknown device the card turns red before any transfer.
+function dnaBanner() {
+  const d = S.dna;
+  if (!d) return "";
+  const known = (d.profile?.devices || []).some((x) => x.device_id === S.client.device_id);
+  const rating = Math.max(0, 100 - (d.money_trail_index || 0));
+  const sub = known ? L(`Вход с вашего устройства · надёжность ${rating}/100`, `Өз құрылғыңыздан кіру · сенімділік ${rating}/100`)
+    : L("Вход с нового устройства: крупные переводы ждут подтверждения близкого", "Жаңа құрылғыдан кіру: ірі аударымдар жақын адамның растауын күтеді");
+  return `<button class="shield-banner dna-banner ${known ? "" : "alarm"}" onclick="go('profile')">
+    <span class="sb-ic">${ic(known ? "fingerprint" : "alert", 22)}</span>
+    <span class="flex-1 min-w-0"><span class="sb-t block">Fraud DNA · ${L("цифровой почерк", "цифрлық қолтаңба")}</span><span class="sb-s block">${sub}</span></span>
+    ${ic("chevron", 20)}</button>`;
 }
 
 function tile(icon, label, screen, extra = "") {
@@ -344,9 +331,9 @@ function renderTransfer() {
       <div id="recip-check">${recipBadge()}</div></div>
     <div class="field"><label class="label" for="f-amount">${t("amount")}</label>
       <div class="amount"><input id="f-amount" class="input num" inputmode="numeric" autocomplete="off" placeholder="0" value="${esc(f.amount)}"><span>₸</span></div>
-      <div class="row-sub" style="margin:8px 2px 0">${t("balance")}: <span class="num">${fmt(shownBalance())}</span></div></div>
+      <div class="row-sub" style="margin:8px 2px 0">${t("balance")}: <span class="num">${fmt(S.client.balance)}</span></div></div>
     <button class="btn btn-accent btn-lg btn-block" style="margin-top:18px" id="next-btn" onclick="confirmTransfer()">${t("next")}</button>
-    <p class="foot-note">${S.client.shield_enabled && !armed() ? t("shieldOnNote") : ""}</p>
+    <p class="foot-note">${S.client.shield_enabled ? t("shieldOnNote") : ""}</p>
     <div class="sect"><h3>${t("templates")}</h3></div>
     <div class="list">${TPLS.map(([id, letter, name, sub, sum]) => `<button class="tpl" onclick="tpl('${id}')"><span class="avatar gray">${letter}</span>
       <span class="flex-1 min-w-0"><span class="row-title block">${name}</span><span class="row-sub block">${L(sub[0], sub[1])}</span></span>
@@ -371,7 +358,7 @@ function confirmTransfer() {
 
 function dangerNote(key) {
   const c = S.client;
-  return (c.protection_mode === "on" || S.call?.risk >= 0.5 || c.telecom_alert) && !armed() ? note("danger", t(key)) : "";
+  return (c.protection_mode === "on" || S.call?.risk >= 0.5 || c.telecom_alert) ? note("danger", t(key)) : "";
 }
 
 function amountCard(value, presets, field, extra = "") {
@@ -396,9 +383,9 @@ function renderCash() {
   return `${header(t("cashTitle"))}<div class="page fade-in">
     <p class="h-text" style="margin:0 2px 14px">${t("cashNote")}</p>
     ${dangerNote("cashWarn")}
-    ${amountCard(S.cashAmount, [100000, 500000, 2000000], "cashAmount", `<div class="row-sub" style="margin-top:14px">${t("balance")}: <span class="num">${fmt(shownBalance())}</span></div>`)}
+    ${amountCard(S.cashAmount, [100000, 500000, 2000000], "cashAmount", `<div class="row-sub" style="margin-top:14px">${t("balance")}: <span class="num">${fmt(S.client.balance)}</span></div>`)}
     <button class="btn btn-accent btn-lg btn-block" style="margin-top:16px" onclick="submitTransfer({kind:'cash', amount:S.cashAmount, behavior:{fill_seconds:10}})">${t("cashGo")} ${fmt(S.cashAmount)}</button>
-    <p class="foot-note">${S.client.shield_enabled && !armed() ? t("shieldOnNote") : ""}</p>
+    <p class="foot-note">${S.client.shield_enabled ? t("shieldOnNote") : ""}</p>
   </div>`;
 }
 
@@ -421,7 +408,6 @@ const mmss = (from) => { const s = Math.max(0, Math.round((Date.now() - new Date
 // The phone call as the bank app sees it (CallKit / TelephonyCallback): no audio, only the fact and its context.
 function phoneCard() {
   const p = isPhone() ? S.call.phone : null;
-  const remote = S.client.remote_app;
   const factors = (S.call?.context || []).filter((f) => f.points > 0 || f.code === "caller_contact");
   return `<div class="card" style="padding:16px">
     <div class="flex items-center justify-between gap-2"><span class="label">${t("phoneTitle")}</span>
@@ -430,7 +416,7 @@ function phoneCard() {
         <div class="flex-1 min-w-0"><div class="row-title" style="font-size:16px;font-weight:700">${esc(callerName(p))}</div>
           <div class="row-sub"><span class="num" data-since="${esc(p.started_at)}">${mmss(p.started_at)}</span> · ${p.incoming ? t("incoming") : t("outgoing")}</div></div></div>
       <div class="kv" style="margin-top:8px">${factors.map((f) => `<div><span style="color:var(--text)">${esc(reasonText(f))}</span><b class="num" style="color:var(--danger)">${f.points ? "+" + Math.round(f.points * 100) : ""}</b></div>`).join("")}</div>`
-      : `<p class="h-text" style="margin-top:8px">${t("phoneNone")}${remote ? ` · <b style="color:var(--danger)">${esc(remote)}</b>` : ""}</p>`}
+      : `<p class="h-text" style="margin-top:8px">${t("phoneNone")}</p>`}
     <p class="foot-note" style="text-align:left;margin-top:10px">${t("phoneHow")}</p></div>`;
 }
 
@@ -472,7 +458,7 @@ function updatePill() {
   $("#clock").style.visibility = isPhone() ? "hidden" : "";
   if (!isPhone()) { el.innerHTML = ""; return; }
   const p = S.call.phone;
-  const hot = S.call.level !== "low" && !armed();
+  const hot = S.call.level !== "low";
   el.innerHTML = `<button class="call-pill ${hot ? "hot" : ""}" onclick="go('call')" aria-label="${esc(callerName(p))}">${ic("call", 12)}<span class="num">${mmss(p.started_at)}</span></button>`;
 }
 setInterval(() => { updatePill(); document.querySelectorAll("[data-since]").forEach((e) => (e.textContent = mmss(e.dataset.since))); }, 1000);
@@ -513,7 +499,7 @@ function renderHistory() {
 // client's own reliability rating — the same number other people see when they send this client money.
 async function loadProfile() {
   try { S.dna = await api(`/api/clients/${CLIENT_ID}/dna`); } catch (_) { S.dna = null; }
-  if (S.screen === "profile") render();
+  if (["profile", "home"].includes(S.screen)) render();
 }
 
 function usualHours(hours) {
@@ -939,7 +925,7 @@ function showRatingInfo(who = "recipient") {
 // the signs are shown — never the owner's operations. `inSheet`: inside the confirmation sheet (no «how» link).
 function recipBadge(inSheet = false) {
   const d = S.recipCheck;
-  if (!d || armed()) return "";   // a stranger is watching the screen: no warnings here, the family is warned
+  if (!d) return "";
   const [kind, icon] = RECIP_KIND[d.level] || RECIP_KIND.unknown;
   const label = (RECIP_LABEL[S.lang] || RECIP_LABEL.ru)[d.level];
   const reason = ((S.lang === "kk" ? d.kk : d.ru) || d.ru || "").replace(/\s*\(\+\d+\)$/, "");   // graph reasons end with «(+40)»
@@ -1019,8 +1005,7 @@ async function submitTransfer(prev, answered = false) {
     const r = await api(`/api/clients/${CLIENT_ID}/${body.kind ? "operations" : "transfers"}`, { body });
     if (r.action === "questions") return showQuestions(r.assessment, body);
     if (!body.kind) S.form = { mode: "card", bank: "Kaspi", card: "", phone: "", amount: "", pasted: false, openedAt: Date.now() };
-    if (r.action === "decoy") showDone(r.shown);       // the stranger watching the screen sees an ordinary success
-    else if (r.action === "completed") showDone(r.transfer);
+    if (r.action === "completed") showDone(r.transfer);
     else if (r.action === "blocked") showResult("bad", t("blockedTitle"), t("blockedText"), r.transfer.amount);
     else showPaused(r.transfer);
   } catch (e) {
@@ -1036,8 +1021,7 @@ async function takeLoan(btn) {
   try {
     const loan = await api(`/api/clients/${CLIENT_ID}/loans`, { body: { amount: S.loanAmount } });
     const why = (loan.reasons || []).map((r) => `• ${esc(reasonText(r))}`).join("<br>");
-    if (loan.status === "decoy") showResult("ok", t("loanDone"), t("loanNote"), S.loanAmount);
-    else if (loan.status === "pending_relative") showResult("safe", t("loanSent"), `${esc(contactNames())}. ${L("Деньги поступят после одобрения.", "Ақша мақұлданғаннан кейін түседі.")}${why ? "<br><br>" + why : ""}`, S.loanAmount);
+    if (loan.status === "pending_relative") showResult("safe", t("loanSent"), `${esc(contactNames())}. ${L("Деньги поступят после одобрения.", "Ақша мақұлданғаннан кейін түседі.")}${why ? "<br><br>" + why : ""}`, S.loanAmount);
     else if (loan.status === "cooling") showResult("safe", t("loanCooling"), `${t("loanCoolingText")}${why ? "<br><br>" + why : ""}`, S.loanAmount);
     else showResult("ok", t("loanDone"), t("loanNote"), S.loanAmount);
   } catch (e) { toast(esc(e.message), "danger"); }
@@ -1069,11 +1053,6 @@ async function phoneCall(body) {
     S.dismissed[snap.call_id] = {};
     render();
   } catch (e) { toast(esc(e.message), "danger"); }
-}
-
-async function remoteApp(app) {
-  if (app) S.lastRemote = app;
-  await api(`/api/clients/${CLIENT_ID}/remote-access`, { body: { app } });
 }
 
 // BCC Fraud DNA demo: stage a login from a device at a given hour (requires the presenter's admin key).
@@ -1166,11 +1145,11 @@ function onEvent(type, d) {
   if (type === "client_state" && d.id === CLIENT_ID) {
     const wasLang = S.lang;
     S.client = d;
-    if (armed() && $("#overlay .danger-screen, #overlay .shake")) closeOverlay();  // hide alarms from the stranger
     updatePill();
     if (["home", "settings", "loan", "cash", "deposit"].includes(S.screen)) render();
-    else if (S.screen === "profile") loadProfile();
     else if (S.screen === "transfer") { readForm(); render(); }
+    // Fraud DNA follows the device: a login from a new device turns the home card red at once
+    if (S.screen === "profile" || (S.dna && S.dna.device_id !== d.device_id)) loadProfile();
     if (wasLang !== S.lang) render();
     return;
   }
@@ -1192,7 +1171,6 @@ function onEvent(type, d) {
     updatePill();
     renderTabs();
     const dis = S.dismissed[c.id] || {};
-    if (armed()) return;  // the scammer is looking: no alarms on this screen
     if (d.level === "high" && !dis.high && !S.pending) showHighScreen();
     else if (d.level === "medium" && !dis.medium && !$("#overlay").innerHTML) showMediumBanner();
     return;
@@ -1210,7 +1188,6 @@ function onEvent(type, d) {
     }
     return;
   }
-  if (type === "decoy_reveal" && d.client_id === CLIENT_ID) { refreshTransfers(); setTimeout(() => showDecoyTruth(d), 300); return; }
   if (type === "client_warning" && d.client_id === CLIENT_ID) toast(esc(S.lang === "kk" ? d.kk : d.ru), "danger", 9000);
   if (type === "loan" && d.client_id === CLIENT_ID && d.decided_by) {
     toast(d.status === "approved"
@@ -1228,6 +1205,7 @@ async function init() {
   const mine = calls.find((c) => c.client_id === CLIENT_ID);
   if (mine) { setCall(mine); S.dismissed[mine.call_id] = { medium: true, high: true }; }
   render();
+  loadProfile();
   connectWS(onEvent, (ok) => ($("#ws-dot").style.background = ok ? "var(--accent)" : "var(--danger)"));
 }
 init();

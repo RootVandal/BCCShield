@@ -15,7 +15,7 @@ const CONTRIB_RU = {
 };
 const RULE_RU = { call_risk: "Звонок", recent_loan: "Кредит → перевод", risky_recipient: "Получатель в графе", new_recipient: "Новый получатель",
   unusual_amount: "Нетипичная сумма", night_time: "Ночь", elderly: "Возраст 60+", pasted: "Вставка из буфера", rushed: "Спешка",
-  protection_mode: "Режим защиты", telecom_signal: "Сигнал оператора", remote_app: "Удалённый доступ", cash_out: "Снятие наличных", deposit_early: "Закрытие депозита", recipient_trail: "Денежный след получателя",
+  protection_mode: "Режим защиты", telecom_signal: "Сигнал оператора", cash_out: "Снятие наличных", deposit_early: "Закрытие депозита", recipient_trail: "Денежный след получателя",
   family_amount: "Правило семьи: сумма", family_new: "Правило семьи: новый получатель", answer_on_call: "Ответ: идёт звонок", answer_safe_account: "Ответ: «безопасный счёт»", answer_impersonation: "Ответ: «банк/полиция»", shield_off: "Щит выключен", dna: "Цифровой почерк" };
 
 // ---------- BCC Fraud DNA ------------------------------------------------------------------------------
@@ -46,7 +46,7 @@ function renderMetrics(flash) {
     ["Остановлено операций", m.stopped ?? 0, "stopped"],
     ["На паузе сейчас", m.paused_now ?? 0, "paused", m.paused_now ? "var(--warn)" : null],
     ["Звонков с риском", m.risky_calls ?? 0, "calls", m.risky_calls ? "var(--danger)" : null],
-    ["Поймано приманкой", `${m.decoy_cards ?? 0} карт`, "decoy", m.decoy_cards ? "var(--accent)" : null],
+    ["Остановлено Fraud DNA", m.dna_paused ?? 0, "dna", m.dna_paused ? "var(--accent)" : null],
     ["Найдено дропперов", m.droppers_found ?? 0, "drops"],
     ["Precision графа", (m.precision ?? 0).toFixed(2), "p"],
     ["Recall графа", (m.recall ?? 0).toFixed(2), "r"],
@@ -423,7 +423,10 @@ let graphTimer;
 function onEvent(type, d) {
   if (type === "reset") return location.reload();
   if (type === "metrics") { const prev = A.metrics.saved; A.metrics = d; renderMetrics(d.saved > prev ? "saved" : null); }
-  if (type === "transfer") upsertFeed(d);
+  if (type === "transfer") {
+    upsertFeed(d);
+    if (A.selected?.type === "dna" && d.from?.client_id === DNA.clientId) loadDNACard(DNA.clientId);
+  }
   if (type === "call_started" || type === "call_update") {
     const c = A.calls[d.call_id] || {};
     A.calls[d.call_id] = { ...c, ...d, client: c.client || (d.client_id === DEMO_CLIENT_ID ? "Сауле Ахметова" : null),
@@ -434,10 +437,9 @@ function onEvent(type, d) {
   if (type === "call_ended") { delete A.calls[d.call_id]; renderCalls(); }
   if (type === "antifraud_signal") loadJournal();
   if (type === "graph_updated") { clearTimeout(graphTimer); graphTimer = setTimeout(() => loadGraph(d.focus), 250); }
-  if (type === "decoy") toastA(`<b>Приманка.</b> ${esc(d.client)} «перевела» ${fmt(d.amount)} на ${esc(d.card)} под ${esc(d.app)}. Мошенник видит «успешно», деньги на месте, номер карты — в Антифрод-центре. Поймано карт: ${d.cards.length}.`);
   if (type === "relative_alert" && d.source === "phone") toastA(`📱 ${esc(d.client)}: ${esc(d.summary?.ru || "")} · риск ${pct(d.risk)}. Доверенное лицо уведомлено ещё до перевода.`);
   else if (type === "relative_alert" && d.source === "session") toastA(`🧬 ${esc(d.client)}: ${esc(d.summary?.ru || "вход с нового устройства")}. Цифровой почерк не совпал — доверенное лицо уведомлено.`);
-  else if (type === "relative_alert" && d.source !== "telecom" && d.source !== "decoy") toastA(`⚠️ Звонок с риском ${pct(d.risk)}: ${esc(d.client)} · схема ${esc(d.scheme.ru)}. Доверенное лицо уведомлено.`);
+  else if (type === "relative_alert" && d.source !== "telecom") toastA(`⚠️ Звонок с риском ${pct(d.risk)}: ${esc(d.client)} · схема ${esc(d.scheme.ru)}. Доверенное лицо уведомлено.`);
 }
 
 async function init() {
@@ -449,8 +451,7 @@ async function init() {
   calls.forEach((c) => (A.calls[c.call_id] = { ...c, client: c.client_id === DEMO_CLIENT_ID ? "Сауле Ахметова" : null }));
   renderFeed(); renderCalls(); loadMetrics(); loadJournal();
   api("/api/eval").then((e) => { A.eval = e; renderMetrics(); }).catch(() => {});
-  $("#detail").innerHTML = `<div class="text-[13px] muted leading-relaxed">Выберите операцию в ленте или узел графа.<br><br>
-    <span class="faint">Граф строится по синтетическим переводам за 30 дней: ~430 счетов, ~5 300 переводов, 3 дроп-сети. Узлы с риском ≥ 60 считаются дропперами. Внешние карты других банков показаны серыми прямоугольниками.</span></div>`;
+  openDNA(DEMO_CLIENT_ID).catch(() => {});
   $("#thr").addEventListener("input", (e) => ($("#thr-v").textContent = e.target.value));
   $("#thr").addEventListener("change", (e) => { A.threshold = Number(e.target.value); A.positions = {}; loadGraph(); });
   loadGraph();

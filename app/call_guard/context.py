@@ -4,7 +4,7 @@ Neither iOS nor Android lets an app hear a phone call, and a bank must not liste
 does get from the phone is the fact of the call: iOS CallKit (CXCallObserver) says a call is up, incoming or
 outgoing, and how long it has lasted; Android (TelephonyCallback) says the same and, with permission, the number,
 so the app can tell a contact from a stranger. Add what the bank app sees itself — it was opened in the middle of
-the call, a remote-access app is running — and the risk is clear before a single word is analysed.
+the call — and the risk is clear before a single word is analysed.
 
 Every point is explained, the same way as in the transfer rules.
 """
@@ -16,7 +16,6 @@ HIDDEN = 0.10       # number hidden or foreign
 UNKNOWN = 0.30      # incoming from a number not in the contacts
 LONG = ((10, 0.20), (5, 0.10))   # minutes on the line → points
 APP_OPEN = 0.15     # the bank app is opened while the call goes on (the caller walks the client through it)
-REMOTE = 0.35       # AnyDesk / RustDesk: someone else may be looking at the screen
 CONTACT_CAP = 0.05  # a call from the son is not a risk, whatever else
 
 
@@ -27,11 +26,6 @@ def minutes(call: CallSession, now: datetime | None = None) -> int:
 def factors(call: CallSession | None, client: Client, now: datetime | None = None) -> list[dict]:
     """[{code, points, ru, kk}] — why the context of this call is risky."""
     out = []
-    remote = client.remote_app
-    if remote:
-        out.append({"code": "remote_app", "points": REMOTE,
-                    "ru": f"На телефоне открыт удалённый доступ ({remote}): экран может видеть посторонний",
-                    "kk": f"Телефонда қашықтан қол жеткізу ашық ({remote}): экранды бөгде адам көруі мүмкін"})
     if not call or call.source != "phone":
         return out
     if call.caller_kind == "contact":
@@ -58,7 +52,7 @@ def risk(call: CallSession | None, client: Client, now: datetime | None = None) 
     fs = factors(call, client, now)
     score = min(0.95, sum(f["points"] for f in fs))
     if call and call.source == "phone" and call.caller_kind == "contact":
-        score = min(score, CONTACT_CAP) if not client.remote_app else score
+        score = min(score, CONTACT_CAP)
     return round(score, 3)
 
 
@@ -76,7 +70,4 @@ def describe(call: CallSession, client: Client, now: datetime | None = None) -> 
     m = minutes(call, now)
     ru = f"{who_ru}, {m} мин, приложение банка открыто"
     kk = f"{who_kk}, {m} мин, банк қосымшасы ашық"
-    if client.remote_app:
-        ru += f", открыт {client.remote_app}"
-        kk += f", {client.remote_app} ашық"
     return ru, kk

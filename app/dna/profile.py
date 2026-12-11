@@ -1,7 +1,7 @@
 """BCC Fraud DNA — the client's "financial handwriting".
 
 The profile is one row per client, learnt only from their own clean history: completed operations that were not
-rejected by the family, not staged as a decoy and not flagged as fraud. Statistical dimensions (amounts, hours,
+rejected by the family and not flagged as fraud. Statistical dimensions (amounts, hours,
 frequent recipients) are recomputed from the transfer history every time; device, form-fill and navigation
 samples are accumulated from each operation's behaviour (they are not stored on the transfers), so the profile
 preserves what it already learnt and merges in the latest operation.
@@ -23,9 +23,9 @@ def _account_of(db: Session, client_id: int) -> Account | None:
 
 
 def _clean_outgoing(db: Session, acc_id: int) -> list[Transfer]:
-    """Outgoing operations fit to learn from: completed, not a false positive, not a decoy."""
+    """Outgoing operations fit to learn from: completed and not a false positive."""
     rows = db.query(Transfer).filter(Transfer.from_account_id == acc_id, Transfer.status == "completed").all()
-    return [t for t in rows if not t.false_positive and not (t.context or {}).get("decoy")]
+    return [t for t in rows if not t.false_positive]
 
 
 def _percentile(sorted_vals: list[float], q: float) -> float:
