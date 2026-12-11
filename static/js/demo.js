@@ -10,26 +10,29 @@ const sendTpl = async (kind) => { closeOverlay(); go("transfer"); await wait(250
 const isPresenter = () => !!KEYS.admin || ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
 const needKey = () => { if (isPresenter()) return false; toast("Нужен ключ ведущего: один раз откройте /analyst?key=…", "danger", 6000); return true; };
 
+// The decoy mode (remote-access app → the scammer is shown «перевод выполнен») is kept in the product but hidden
+// from the demo: its steps appear only with ?decoy=1 in the address. Scenario numbers are assigned on render.
+const SHOW_DECOY = new URLSearchParams(location.search).has("decoy");
 const DEMO = {
   done: new Set(),
   steps: [
-    { group: "Сценарий 1 · Звонок и семья" },
+    { group: "Сценарий {n} · Звонок и семья" },
     { id: "call", html: '<b>Звонок с незнакомого номера.</b> Телефон сообщает банку о звонке — без микрофона. Жёлтый баннер у Сауле, сыну в Telegram: «подозрительный звонок».',
       run: async () => { closeOverlay(); await phoneCall({ caller: "+7 701 ••• 45 67", caller_kind: "unknown", minutes_ago: 12 }); go("call"); } },
     { id: "loan", html: '<b>Кредит</b> 1 500 000 ₸ «по просьбе банка»: деньги не выданы, заявка ушла Айдару.',
       run: async () => { closeOverlay(); S.loanAmount = 1500000; go("loan"); await wait(300); document.querySelector('[onclick^="takeLoan"]')?.click(); } },
     { id: "transfer", html: '<b>Перевод</b> на «безопасный счёт» Kaspi •• 4417: на паузе. Во вкладке родственника нажмите «Отклонить».',
       run: () => sendTpl("scam") },
-    { group: "Сценарий 2 · Приманка" },
-    { id: "anydesk", html: '<b>«Установите AnyDesk»</b> — экран видит мошенник, поэтому тревоги с экрана исчезают.',
+    { group: "Сценарий {n} · Приманка", decoy: true },
+    { id: "anydesk", decoy: true, html: '<b>«Установите AnyDesk»</b> — экран видит мошенник, поэтому тревоги с экрана исчезают.',
       run: async () => { closeOverlay(); await remoteApp("AnyDesk"); go("home"); } },
-    { id: "decoy1", html: 'Мошенник вводит <b>свою карту</b> Kaspi •• 4417: видит «Перевод выполнен», а деньги на месте, номер — в Антифрод-центре.',
+    { id: "decoy1", decoy: true, html: 'Мошенник вводит <b>свою карту</b> Kaspi •• 4417: видит «Перевод выполнен», а деньги на месте, номер — в Антифрод-центре.',
       run: () => sendTpl("scam") },
-    { id: "decoy2", html: '«Не дошло, вот <b>другая карта</b>» Halyk •• 5521 — ловим и её.',
+    { id: "decoy2", decoy: true, html: '«Не дошло, вот <b>другая карта</b>» Halyk •• 5521 — ловим и её.',
       run: () => sendTpl("dtp") },
-    { id: "reveal", html: '<b>AnyDesk закрыт</b> — Сауле видит правду: «Это была ловушка».',
+    { id: "reveal", decoy: true, html: '<b>AnyDesk закрыт</b> — Сауле видит правду: «Это была ловушка».',
       run: async () => { closeOverlay(); await remoteApp(null); } },
-    { group: "Сценарий 3 · Захват аккаунта (Fraud DNA)" },
+    { group: "Сценарий {n} · Захват аккаунта (Fraud DNA)" },
     { id: "dna-login", html: '<b>Вход с нового устройства в 03:00</b> — без звонка. Банк сравнивает с «почерком» Сауле: чужое устройство, ночь.',
       run: async () => { closeOverlay(); if (needKey()) throw new Error("Нужен ключ ведущего"); await newSession("win-chrome-9f", "Windows ПК", 3); go("home"); } },
     { id: "dna-transfer", html: '<b>Перевод 850 000 ₸</b> на незнакомую карту: цифровой почерк высокий, перевод на паузе, запрос Айдару — «новое устройство, ночь, сумма в десятки раз выше обычной».',
@@ -53,7 +56,7 @@ const DEMO = {
 // so on stage any twelve digits followed by these four give the same result. Deterministic demo data.
 DEMO.tab = localStorage.getItem("bcc.panelTab") || "steps";
 DEMO.numbers = [
-  { mode: "card", bank: "Kaspi", last4: "4417", cls: "bad", score: "11", note: "карта мошенника из сценариев 1 и 2 — «Опасно: возможно мошенничество»" },
+  { mode: "card", bank: "Kaspi", last4: "4417", cls: "bad", score: "11", note: "карта мошенника из сценария 1 — «Опасно: возможно мошенничество»" },
   { mode: "card", bank: "Freedom", last4: "5512", cls: "bad", score: "19", note: "ещё один дроп — красная карточка" },
   { mode: "card", bank: "Kaspi", last4: "2469", cls: "mid", score: "40", note: "под вопросом — жёлтая карточка «Будьте внимательны»" },
   { mode: "card", bank: "Forte", last4: "5686", cls: "mid", score: "40", note: "под вопросом — жёлтая карточка" },
@@ -80,14 +83,15 @@ function setPanelTab(tab) { DEMO.tab = tab; localStorage.setItem("bcc.panelTab",
 function renderDemo() {
   const el = document.getElementById("demo-panel");
   if (!el) return;
-  const steps = `<ol>${DEMO.steps.map((s) => s.group ? `<li class="group">${s.group}</li>`
+  let n = 0;
+  const steps = `<ol>${DEMO.steps.filter((s) => SHOW_DECOY || !s.decoy).map((s) => s.group ? `<li class="group">${s.group.replace("{n}", () => ++n)}</li>`
       : `<li class="step ${DEMO.done.has(s.id) ? "done" : ""}" role="button" tabindex="0" onclick="runDemo('${s.id}', this)" onkeydown="event.key==='Enter'&&runDemo('${s.id}', this)">${s.html}</li>`).join("")}</ol>
-    <p class="mt-5 text-[12px] faint">Один клик — один шаг. Шаги сценария 3 требуют ключа ведущего.</p>`;
+    <p class="mt-5 text-[12px] faint">Один клик — один шаг. На сайте шаги сценария «Захват аккаунта» требуют ключа ведущего.</p>`;
   const numbers = `<p class="mb-3">Чтобы показать, что рейтинг работает: выберите банк и введите номер карты. Банк узнаёт счёт по <b>банку и последним четырём цифрам</b>, первые двенадцать — любые. Нажатие на строку заполняет форму само.</p>
     ${DEMO.numbers.map((n, i) => `<button type="button" class="num-row" onclick="fillNumber(${i})">
       <span class="min-w-0"><span class="n-main block">${n.mode === "card" ? `${n.bank} · …${n.last4}` : `${n.bank} · ${n.phone}`}</span><span class="n-sub block">${n.note}</span></span>
       <span class="n-score ${n.cls}">${n.score}</span></button>`).join("")}
-    <p class="mt-4 text-[12px] faint">Число справа — рейтинг надёжности из 100 на чистом демо. После сценариев он может измениться: карты, пойманные приманкой, падают ещё ниже. Свой рейтинг Сауле — аватар на главной.</p>`;
+    <p class="mt-4 text-[12px] faint">Число справа — рейтинг надёжности из 100 на чистом демо; после сценариев он может стать ниже. Свой рейтинг Сауле — аватар на главной.</p>`;
   el.innerHTML = `
     <div class="side-head"><img src="/static/brand/logo.svg" alt="" width="24" height="24"><span class="text-[13px]">BCC Shield (демо) · пульт ведущего</span>
       <button class="side-close" type="button" onclick="togglePanel(false)" aria-label="Скрыть пульт"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>

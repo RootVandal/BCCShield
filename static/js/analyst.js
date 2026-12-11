@@ -46,7 +46,8 @@ function renderMetrics(flash) {
     ["Остановлено операций", m.stopped ?? 0, "stopped"],
     ["На паузе сейчас", m.paused_now ?? 0, "paused", m.paused_now ? "var(--warn)" : null],
     ["Звонков с риском", m.risky_calls ?? 0, "calls", m.risky_calls ? "var(--danger)" : null],
-    ["Поймано приманкой", `${m.decoy_cards ?? 0} карт`, "decoy", m.decoy_cards ? "var(--accent)" : null],
+    // decoy mode is hidden from the demo: its tile shows up only once a card has actually been caught
+    ...(m.decoy_cards ? [["Поймано приманкой", `${m.decoy_cards} карт`, "decoy", "var(--accent)"]] : []),
     ["Найдено дропперов", m.droppers_found ?? 0, "drops"],
     ["Precision графа", (m.precision ?? 0).toFixed(2), "p"],
     ["Recall графа", (m.recall ?? 0).toFixed(2), "r"],

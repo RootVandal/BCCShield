@@ -39,7 +39,15 @@ with sync_playwright() as pw:
     # ---- desktop: phone frame + presenter panel -------------------------------------------------------
     cl = desk.new_page(); cl.on("pageerror", lambda e: errors.append(str(e)))
     cl.on("console", lambda m: m.type == "error" and errors.append(m.text))
+    # the decoy mode is hidden from the demo: the plain address shows 10 steps and no «Приманка»
     cl.goto(BASE + "/client?c=1"); cl.wait_for_selector("#tabbar .tab")
+    panel = N(cl.evaluate("document.querySelector('#demo-panel').textContent"))
+    ok("пульт без приманки: 10 шагов, «Сценарий 2 · Захват аккаунта»", cl.locator("#demo-panel li.step").count() == 10
+       and "Приманка" not in panel and "AnyDesk" not in panel and "Сценарий 2 · Захват аккаунта" in panel and "Сценарий 3" not in panel, panel[:300])
+    cl.evaluate("togglePanel(true)"); cl.wait_for_timeout(500); cl.screenshot(path=str(OUT / "00_stage_desktop.png"))
+    cl.evaluate("togglePanel(false)"); cl.wait_for_timeout(300)
+    # the rest of the pass uses ?decoy=1, where the hidden steps are back: the mode itself must keep working
+    cl.goto(BASE + "/client?c=1&decoy=1"); cl.wait_for_selector("#tabbar .tab")
     ov = lambda p=cl: N(p.evaluate("document.querySelector('#overlay').innerText"))
     T = lambda page, sel="body": N(page.inner_text(sel))
     step = lambda i: cl.locator("#demo-panel li.step").nth(i).click()
@@ -50,7 +58,6 @@ with sync_playwright() as pw:
     ok("плашка «Демо»", "не продукт АО «Банк ЦентрКредит»" in cl.inner_text("#demo-tag"))
     ok("главная: 6 быстрых действий, 5 вкладок", cl.locator(".qa-item").count() == 6 and cl.locator("#tabbar .tab").count() == 5)
     ok("нет полей пароля/PIN/CVV", cl.locator("input[type=password]").count() == 0)
-    cl.screenshot(path=str(OUT / "00_stage_desktop.png"))
 
     # scenario 1
     step(0); cl.wait_for_selector("#overlay .banner")
@@ -93,7 +100,7 @@ with sync_playwright() as pw:
 
     # controls on a clean demo
     reset(cl)
-    cl.goto(BASE + "/client?c=1"); cl.wait_for_selector("#tabbar .tab")
+    cl.goto(BASE + "/client?c=1&decoy=1"); cl.wait_for_selector("#tabbar .tab")
     step(9); cl.wait_for_function("S.call && S.call.source === 'phone'")
     cl.wait_for_timeout(500)
     ok("Контроль: звонит сын — риск 0, без баннера", cl.evaluate("S.call.risk") == 0 and ov().strip() == "")
