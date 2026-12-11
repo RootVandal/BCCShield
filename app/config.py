@@ -20,6 +20,8 @@ class Settings:
     background_activity: bool = os.getenv("BACKGROUND_ACTIVITY", "1") == "1"
     # Access control (see app/security.py). Empty values are generated once and kept in data/secrets.json.
     admin_key: str = os.getenv("ADMIN_KEY", "").strip()
+    # Open demo: presenter / analyst buttons work for everyone, no key (for a jury clicking from their own phones).
+    demo_open: bool = os.getenv("DEMO_OPEN", "").strip() in ("1", "true", "yes")
     secret_key: str = os.getenv("SECRET_KEY", "").strip()
     # Public address of the demo (https://bcc.example.com): used in the links the Telegram bot sends.
     # On Render the address is known automatically (RENDER_EXTERNAL_URL), so the Mini App works without setup.

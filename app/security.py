@@ -109,6 +109,8 @@ def _same(a: str | None, b: str) -> bool:
 
 def check_admin(request: Request, x_admin_key: str | None = Header(default=None)):
     """FastAPI dependency: presenter / analyst actions."""
+    if settings.demo_open:  # DEMO_OPEN: open demo, everyone is the presenter
+        return True
     if is_local(request) or _same(x_admin_key, admin_key()):
         return True
     raise HTTPException(403, "Нужен ключ администратора демо. Откройте страницу по ссылке с ?key=… "

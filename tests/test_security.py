@@ -109,3 +109,14 @@ def test_old_weak_codes_are_upgraded():
         assert linking.ensure_strong_codes(db) == 1
         db.refresh(tc)
         assert is_strong_link_code(tc.link_code) and tc.link_code != "SAULE-7341"
+
+
+def test_demo_open_lets_everyone_be_the_presenter(monkeypatch):
+    from app.config import settings
+    with TestClient(app) as c:  # TestClient is not localhost
+        assert c.post("/api/demo/reset").status_code == 403
+        monkeypatch.setattr(settings, "demo_open", True)
+        assert c.post("/api/demo/reset").status_code == 200
+        assert c.get("/api/demo/links").json()["relative"].endswith(relative_key(1))
+        monkeypatch.setattr(settings, "demo_open", False)
+        assert c.post("/api/demo/reset").status_code == 403

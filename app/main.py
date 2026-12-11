@@ -86,6 +86,8 @@ async def lifespan(app: FastAPI):
             log.info("Коды привязки Telegram заменены на одноразовые")
         tc = next(iter(contacts.active_contacts(db, 1)), None)
     base = settings.public_url or f"http://localhost:{settings.port}"
+    if settings.demo_open:
+        log.warning("ВНИМАНИЕ: DEMO_OPEN — кнопки ведущего доступны всем")
     log.info("Ключ администратора демо%s: %s", " (из ADMIN_KEY)" if admin_key_from_env() else " (data/secrets.json)",
              admin_key())
     log.info("Аналитик с правами: %s/analyst?key=%s", base, admin_key())
