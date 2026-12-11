@@ -70,8 +70,8 @@ def _source(db: Session, client: Client) -> Account:
 
 def fate(dst: Account) -> str:
     """What the bank can really do with the card: freeze its own, close transfers to another bank's and report it."""
-    return ("переводы из БЦК закрыты, номер передан в Антифрод-центр" if dst.is_external
-            else "счёт заморожен, номер передан в Антифрод-центр")
+    return ("переводы из БЦК закрыты, номер передан в TrustLink Hub" if dst.is_external
+            else "счёт заморожен, номер передан в TrustLink Hub")
 
 
 def caught_cards(db: Session, client: Client) -> list[dict]:

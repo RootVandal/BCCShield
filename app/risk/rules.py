@@ -127,7 +127,7 @@ def risky_recipient(c: Ctx):
         return None
     r, fl = c.recipient, c.recipient.flags or {}
     if fl.get("antifraud") or c.has_signal:
-        return 40, "Получатель в базе Антифрод-центра", "Алушы Антифрод-орталығының базасында"
+        return 40, "Получатель в базе TrustLink Hub", "Алушы TrustLink Hub-тың базасында"
     if fl.get("frozen"):
         return 40, "Счёт получателя заморожен аналитиком", "Алушының шоты бұғатталған"
     if r.risk_score >= DROP_THRESHOLD:

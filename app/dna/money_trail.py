@@ -189,8 +189,8 @@ def linked_to_caught(c: MTCtx):
     direct = [t for t in c.inc if c.senders.get(t.from_account_id)
               and (c.senders[t.from_account_id].features or {}).get("confirmed")]
     if direct or f.get("propagated") or (f.get("from_risky_share", 0) or 0) >= 0.3 or (c.acc.flags or {}).get("antifraud"):
-        return (30, "Связь с пойманными картами (Антифрод-центр / приманка) в 1–3 шагах графа переводов",
-                "Ауланған карталармен байланыс (Антифрод-орталық / жем) граф бойынша 1–3 қадамда", c.ids(direct) or None)
+        return (30, "Связь с пойманными картами (TrustLink Hub / приманка) в 1–3 шагах графа переводов",
+                "Ауланған карталармен байланыс (TrustLink Hub / жем) граф бойынша 1–3 қадамда", c.ids(direct) or None)
     return None
 
 

@@ -210,7 +210,7 @@ def explain(a: Account, f: dict) -> list[str]:
     if fl.get("confirmed_drop"):
         out.insert(0, "Перевод на счёт отклонён доверенным лицом")
     if fl.get("antifraud"):
-        out.insert(0, "Сигнал Национального Антифрод-центра")
+        out.insert(0, "Сигнал TrustLink Hub")
     if f.get("propagated"):
         out.append(f"Связан с подтверждённым дроппером по цепочке (+{f['propagated']:.0f})")
     return out

@@ -26,7 +26,7 @@ const DEMO = {
     { group: "Сценарий {n} · Приманка", decoy: true },
     { id: "anydesk", decoy: true, html: '<b>«Установите AnyDesk»</b> — экран видит мошенник, поэтому тревоги с экрана исчезают.',
       run: async () => { closeOverlay(); await remoteApp("AnyDesk"); go("home"); } },
-    { id: "decoy1", decoy: true, html: 'Мошенник вводит <b>свою карту</b> Kaspi •• 4417: видит «Перевод выполнен», а деньги на месте, номер — в Антифрод-центре.',
+    { id: "decoy1", decoy: true, html: 'Мошенник вводит <b>свою карту</b> Kaspi •• 4417: видит «Перевод выполнен», а деньги на месте, номер — в TrustLink Hub.',
       run: () => sendTpl("scam") },
     { id: "decoy2", decoy: true, html: '«Не дошло, вот <b>другая карта</b>» Halyk •• 5521 — ловим и её.',
       run: () => sendTpl("dtp") },

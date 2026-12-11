@@ -125,7 +125,7 @@ function renderTransfer(t) {
     <div class="grid grid-cols-2 gap-2 mt-5">
       <button class="btn btn-sm" onclick="markFalse(${t.id}, this)" ${t.false_positive ? "disabled" : ""}>Ложное срабатывание</button>
       <button class="btn btn-sm" onclick="freeze(${t.to.id}, this)">Заморозить счёт</button>
-      <button class="btn btn-sm" onclick="sendSignal(${t.to.id}, this)">Отправить в Антифрод-центр</button>
+      <button class="btn btn-sm" onclick="sendSignal(${t.to.id}, this)">Отправить в TrustLink Hub</button>
       <button class="btn btn-sm" onclick="openAccount(${t.to.id}, true)">Получатель в графе</button></div></div>`;
   renderFeed();
 }
@@ -145,7 +145,7 @@ async function openAccount(id, highlight) {
   const f = a.features || {};
   const contrib = f.contrib || {};
   const maxC = Math.max(10, ...Object.values(contrib));
-  const tags = [a.confirmed && ["high", "подтверждён"], a.frozen && ["high", "заморожен"], a.antifraud && ["high", "Антифрод-центр"],
+  const tags = [a.confirmed && ["high", "подтверждён"], a.frozen && ["high", "заморожен"], a.antifraud && ["high", "TrustLink Hub"],
     a.gt_drop && ["neutral", "синтетика: дроппер"], a.victim && ["neutral", "синтетика: жертва"], a.decoy && ["neutral", "синтетика: " + a.decoy]].filter(Boolean);
   const rows = Object.keys(FEATURE_RU).filter((k) => k in f);
   $("#detail").innerHTML = `<div class="fade-in">
@@ -164,8 +164,8 @@ async function openAccount(id, highlight) {
     <div class="grid grid-cols-2 gap-2 mt-5">
       <button class="btn btn-sm" onclick="highlightChain(${id})">Подсветить цепочку</button>
       <button class="btn btn-sm" onclick="freeze(${id}, this)" ${a.frozen ? "disabled" : ""}>Заморозить счёт</button>
-      <button class="btn btn-sm" onclick="sendSignal(${id}, this)">Отправить в Антифрод-центр</button>
-      ${a.external ? `<button class="btn btn-sm" onclick="simulateSignal(this, ${id})">Входящий сигнал АФЦ</button>` : ""}</div></div>`;
+      <button class="btn btn-sm" onclick="sendSignal(${id}, this)">Отправить в TrustLink Hub</button>
+      ${a.external ? `<button class="btn btn-sm" onclick="simulateSignal(this, ${id})">Входящий сигнал TrustLink Hub</button>` : ""}</div></div>`;
   renderFeed();
   if (highlight) { highlightChain(id, a.chain); A.graph?.focus(id, { scale: 1.1, animation: { duration: 600 } }); }
 }
@@ -241,8 +241,8 @@ function renderFraudDNA() {
       <button class="btn btn-sm" onclick="runDnaAI(this)">🤖 Мнение ИИ</button>
       <button class="btn btn-sm" onclick="dnaFeedback(${d.client_id}, 'false_positive', this)">Ложное срабатывание</button>
       ${d.account_id ? `<button class="btn btn-sm" onclick="freeze(${d.account_id}, this)">Заморозить счёт</button>
-      <button class="btn btn-sm" onclick="sendSignal(${d.account_id}, this)">Сигнал в АФЦ</button>` : ""}</div>
-    <p class="text-[11px] faint mt-4 leading-relaxed">Это оценка риска с объяснениями, не приговор. Заморозку и сигнал в Антифрод-центр принимает аналитик. Пол, национальность, язык и регион в оценку не входят.</p></div>`;
+      <button class="btn btn-sm" onclick="sendSignal(${d.account_id}, this)">Сигнал в TrustLink Hub</button>` : ""}</div>
+    <p class="text-[11px] faint mt-4 leading-relaxed">Это оценка риска с объяснениями, не приговор. Заморозку и сигнал в TrustLink Hub принимает аналитик. Пол, национальность, язык и регион в оценку не входят.</p></div>`;
   renderFeed();
 }
 
@@ -388,7 +388,7 @@ async function highlightFromVictim() {
 async function loadJournal() {
   const rows = await api("/api/antifraud/signals");
   $("#journal").innerHTML = rows.map((s) => `<div class="px-4 py-2.5 border-b hair fade-in text-[12px]">
-    <div class="flex justify-between"><span><span class="pill ${s.direction === "out" ? "medium" : "high"}">${s.direction === "out" ? "OUT → АФЦ" : "IN ← АФЦ"}</span>
+    <div class="flex justify-between"><span><span class="pill ${s.direction === "out" ? "medium" : "high"}">${s.direction === "out" ? "OUT → Hub" : "IN ← Hub"}</span>
       <a class="link ml-1.5" onclick="openAccount(${s.account_id}, true)">${esc(s.payload.bank)} ${esc(s.payload.card)}</a></span><span class="faint mono">${timeHM(s.created_at)}</span></div>
     <div class="muted mt-1 truncate">${esc(s.payload.reason)}</div><div class="faint mono text-[10.5px] mt-0.5">${esc(s.payload.ticket)}</div></div>`).join("")
     || `<div class="px-4 py-4 text-[12.5px] faint">Сигналов пока нет</div>`;
@@ -402,7 +402,7 @@ const freeze = (id, btn) => withBtn(btn, () => api(`/api/accounts/${id}/freeze`,
 const sendSignal = (id, btn) => withBtn(btn, () => api("/api/antifraud/signal", { body: { account_id: id } }));
 const simulateSignal = (btn, id) => withBtn(btn, async () => {
   const r = await api("/api/antifraud/simulate-incoming", { body: id ? { account_id: id } : {} });
-  if (r.warned_clients.length) toastA(`📡 Сигнал АФЦ: ${esc(r.signal.payload.bank)} ${esc(r.signal.payload.card)}. Предупреждены клиенты: ${r.warned_clients.map((c) => esc(c.name)).join(", ")}`);
+  if (r.warned_clients.length) toastA(`📡 Сигнал TrustLink Hub: ${esc(r.signal.payload.bank)} ${esc(r.signal.payload.card)}. Предупреждены клиенты: ${r.warned_clients.map((c) => esc(c.name)).join(", ")}`);
 });
 const phoneCallDemo = (btn) => withBtn(btn, async () => {
   const s = await api(`/api/clients/${DEMO_CLIENT_ID}/phone-call`, { body: { state: "start", caller: "+7 701 ••• 45 67", caller_kind: "unknown", minutes_ago: 12 } });
@@ -435,7 +435,7 @@ function onEvent(type, d) {
   if (type === "call_ended") { delete A.calls[d.call_id]; renderCalls(); }
   if (type === "antifraud_signal") loadJournal();
   if (type === "graph_updated") { clearTimeout(graphTimer); graphTimer = setTimeout(() => loadGraph(d.focus), 250); }
-  if (type === "decoy") toastA(`<b>Приманка.</b> ${esc(d.client)} «перевела» ${fmt(d.amount)} на ${esc(d.card)} под ${esc(d.app)}. Мошенник видит «успешно», деньги на месте, номер карты — в Антифрод-центре. Поймано карт: ${d.cards.length}.`);
+  if (type === "decoy") toastA(`<b>Приманка.</b> ${esc(d.client)} «перевела» ${fmt(d.amount)} на ${esc(d.card)} под ${esc(d.app)}. Мошенник видит «успешно», деньги на месте, номер карты — в TrustLink Hub. Поймано карт: ${d.cards.length}.`);
   if (type === "relative_alert" && d.source === "phone") toastA(`📱 ${esc(d.client)}: ${esc(d.summary?.ru || "")} · риск ${pct(d.risk)}. Доверенное лицо уведомлено ещё до перевода.`);
   else if (type === "relative_alert" && d.source === "session") toastA(`🧬 ${esc(d.client)}: ${esc(d.summary?.ru || "вход с нового устройства")}. Цифровой почерк не совпал — доверенное лицо уведомлено.`);
   else if (type === "relative_alert" && d.source !== "telecom" && d.source !== "decoy") toastA(`⚠️ Звонок с риском ${pct(d.risk)}: ${esc(d.client)} · схема ${esc(d.scheme.ru)}. Доверенное лицо уведомлено.`);

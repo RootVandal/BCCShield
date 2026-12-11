@@ -75,7 +75,7 @@ with sync_playwright() as pw:
     rel.locator("button", has_text="Отклонить").first.click()
     cl.wait_for_function("document.querySelector('#overlay').innerText.includes('Перевод отменён')")
     ok("С1.3 отказ сына: «деньги в безопасности»", "в безопасности" in ov() and cl.evaluate("S.client.balance") == 2300000)
-    analyst.wait_for_timeout(800); ok("С1.3 /analyst: «Отклонён» и сигнал в АФЦ", "Отклонён" in T(analyst) and "АФЦ" in T(analyst))
+    analyst.wait_for_timeout(800); ok("С1.3 /analyst: «Отклонён» и сигнал в TrustLink Hub", "Отклонён" in T(analyst) and "TrustLink Hub" in T(analyst))
 
     # scenario 2
     step(3); cl.wait_for_function("S.client.decoy && S.client.decoy.armed")

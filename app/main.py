@@ -975,9 +975,9 @@ async def simulate_incoming(body: SimulateSignalIn | None = None, db: Session = 
     for c in res["warned_clients"]:
         await hub.broadcast("client_warning", {
             "client_id": c["id"], "card": f"{a.bank} {a.card_mask}",
-            "ru": f"Карта {a.bank} {a.card_mask}, на которую вы переводили деньги, отмечена Антифрод-центром как мошенническая. "
+            "ru": f"Карта {a.bank} {a.card_mask}, на которую вы переводили деньги, отмечена TrustLink Hub как мошенническая. "
                   "Если вас просят перевести ещё — это обман. Позвоните в банк по номеру на карте.",
-            "kk": f"Сіз ақша аударған {a.bank} {a.card_mask} картасы Антифрод-орталығында алаяқтық деп белгіленді. "
+            "kk": f"Сіз ақша аударған {a.bank} {a.card_mask} картасы TrustLink Hub-та алаяқтық деп белгіленді. "
                   "Тағы аудару сұралса — бұл алдау."})
     await hub.broadcast("metrics", service.metrics(db))
     return {**res, "account_id": a.id}

@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.models import Account, AntifraudSignal, Client, Transfer
 
-CENTER = "Национальный Антифрод-центр (заглушка)"
+CENTER = "TrustLink Hub (заглушка)"
 
 
 def _ticket() -> str:

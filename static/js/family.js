@@ -45,7 +45,7 @@ function decoyCard(a) {
   return `<div class="mt-3 rounded-[18px] p-4 fade-in" role="alert" style="background:linear-gradient(180deg,#0f2a1a,#0d1d14);border:1px solid rgba(47,210,122,.45)">
     <div class="flex items-start gap-3">${badge(I_SHIELD, "var(--accent)", "rgba(47,210,122,.14)")}<div class="flex-1">
       <div class="text-[15px] font-semibold text-white leading-snug">Приманка: мошенник думает, что деньги ушли</div>
-      <div class="text-[13px] text-white/75 mt-1">На телефоне ${esc(firstName(a.client))} открыт ${esc(a.app || "удалённый доступ")}. Перевод на ${esc(a.summary?.ru || "")} показан как выполненный, но деньги на месте. Карта: ${esc(a.fate || "передана в Антифрод-центр")}${a.cards > 1 ? ` · поймано карт: ${a.cards}` : ""} · ${timeHM(a.at)}</div></div></div>
+      <div class="text-[13px] text-white/75 mt-1">На телефоне ${esc(firstName(a.client))} открыт ${esc(a.app || "удалённый доступ")}. Перевод на ${esc(a.summary?.ru || "")} показан как выполненный, но деньги на месте. Карта: ${esc(a.fate || "передана в TrustLink Hub")}${a.cards > 1 ? ` · поймано карт: ${a.cards}` : ""} · ${timeHM(a.at)}</div></div></div>
     <a class="btn btn-block mt-3 gap-2" style="background:#fff;color:#0d3b22;border:0;font-weight:600" href="tel:${esc(a.phone)}">${I_PHONE} Позвонить: пусть закроет ${esc(a.app || "AnyDesk")}</a></div>`;
 }
 

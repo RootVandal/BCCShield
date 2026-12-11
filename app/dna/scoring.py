@@ -103,8 +103,8 @@ def recipient_rating(db: Session, acc: Account | None) -> dict:
     hard = fl.get("antifraud") or fl.get("frozen") or fl.get("confirmed_drop")
     level = "danger" if hard or score >= 70 else "caution" if score >= 40 else "safe"
     if fl.get("antifraud"):
-        ru = kk = "Счёт в базе Национального Антифрод-центра — не переводите"
-        kk = "Шот Ұлттық Антифрод-орталығының базасында — аудармаңыз"
+        ru = kk = "Счёт в базе TrustLink Hub — не переводите"
+        kk = "Шот TrustLink Hub-тың базасында — аудармаңыз"
     elif fl.get("confirmed_drop"):
         ru, kk = "Переводы на этот счёт уже отклоняла семья другого клиента", "Бұл шотқа аударымды басқа клиенттің отбасы қабылдамаған"
     elif level == "danger":
